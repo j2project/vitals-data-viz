@@ -1,14 +1,16 @@
 /** Where everything goes, in pixels. It takes the list of pieces and adds nothing to it. */
-import { dayAfter, moment, monthName, yearOf } from '../dates';
-import { gapsOf, outside, readingsOf, sameRange } from '../domain';
-import type { Piece, Range, Reading, Series } from '../domain';
-import { show, smallestStep } from '../units';
-import type { Unit } from '../units';
-import { PARTS, rangeWords, valueWords, withUnit } from '../words';
-import type { View } from '../words';
+import { dayAfter, moment, yearOf } from '../dates';
+import { gapsOf, groupsIn, readingsOf, sameRange, sideOf } from '../domain';
+import type { Group, Line, Reading, Series } from '../domain';
+import { noRoomWords } from '../words/drawing';
+import type { Look } from '../words/drawing';
+import { PARTS, TOGETHER, markWords, rangeLabels } from '../words/parts';
+import type { View } from '../words/parts';
+import { axisNumber, axisOf, monthWords } from './axis';
+import { bandsOf } from './bands';
 import { LINE, around, gapWords, place, widthOf } from './labels';
 import type { Box, Label } from './labels';
-import { linear, monthAxis, monthStep, valueAxis } from './scale';
+import { linear, monthAxis } from './scale';
 
 /** On a phone the chart is lower, and larger marks would touch each other. */
 const SIZES = {
@@ -16,102 +18,40 @@ const SIZES = {
   plain: { text: 16, wide: { mark: 6.5, height: 300 }, phone: { mark: 5.5, height: 260 } },
 } as const;
 
-export interface Mark {
+export interface Mark extends Look {
   readonly reading: Reading;
   readonly x: number;
   readonly ys: readonly number[];
-  /** A diamond is outside the range on the record. */
-  readonly shape: 'circle' | 'diamond';
-  /** Open: “under 40”. Half: not final. Dot: both. */
-  readonly fill: 'full' | 'open' | 'half' | 'dot';
 }
 
-export interface Band {
-  readonly range: Range;
-  readonly from: string;
-  readonly to: string;
-}
-
-/** A range holds from its reading to the next one, and never across a gap. A new range makes a step. */
-export function bandsOf(pieces: readonly Piece[], unit: Unit): readonly Band[] {
-  const stretches: Reading[][] = [[]];
-  for (const p of pieces) {
-    if (p.kind === 'gap') stretches.push([]);
-    else stretches.at(-1)?.push(...(p.kind === 'line' ? p.readings : [p.reading]));
-  }
-  return stretches.flatMap((stretch) => {
-    const bands: Band[] = [];
-    stretch.forEach((r, i) => {
-      if (!r.range) return;
-      const to = (stretch[i + 1] ?? r).time,
-        open = bands.at(-1);
-      if (open?.to === r.time && sameRange(open.range, r.range, unit))
-        bands[bands.length - 1] = { ...open, to };
-      else bands.push({ range: r.range, from: r.time, to });
-    });
-    return bands;
-  });
-}
-
-/** The axis reaches every value and every range. “Under 40” needs room below 40. */
-function axisOf(readings: readonly Reading[], unit: Unit) {
-  const step = smallestStep(unit);
-  const reach = readings.flatMap(({ values, limit, range }) => {
-    const beyond = limit === 'under' || limit === 'at most' ? -step : limit ? step : 0;
-    const ends = [range?.low, range?.high].filter((v) => v !== undefined);
-    return [...values, ...values.map((v) => v + beyond), ...ends];
-  });
-  return valueAxis(reach, step);
-}
-
-/** Whole numbers stay whole: 84 and not 84.0. */
-const axisNumber = ({ steps }: { steps: readonly number[] }, unit: Unit) =>
-  steps.every(Number.isInteger) ? String : (v: number) => show(v, unit);
-
-/** Said under the chart, because an axis that starts at 70 makes small changes look large. */
-export function axisWords(series: Series): string {
-  const readings = readingsOf(series),
-    { unit } = series;
-  if (readings.length === 0) return '';
-  const axis = axisOf(readings, unit),
-    say = axisNumber(axis, unit);
-  const runs = `The axis runs from ${say(axis.from)} to ${withUnit(say(axis.to), unit, 'dense')}`;
-  return axis.from === 0 ? `${runs}.` : `${runs} and doesn’t start at zero.`;
-}
+const namesRange = ({ text }: Label) => /range/i.test(text);
 
 const fillOf = (r: Reading): Mark['fill'] => {
   if (r.limit) return r.final ? 'open' : 'dot';
   return r.final ? 'full' : 'half';
 };
 
-/** The words that stand beside a mark: a long wording, and a short one for small screens. */
-function markWords(r: Reading, unit: Unit): readonly string[] {
-  const side = outside(r);
-  const say = (where: string | null) =>
-    [r.limit && valueWords(r, unit, 'dense'), where, r.final ? null : 'not final']
-      .filter(Boolean)
-      .join(', ');
-  return [say(side && `${side} the range`), say(side)];
-}
-
 type Spot = Readonly<{ x: number; y: number }>;
 type Joint = readonly [Spot, Spot];
 
 /**
- * From each reading to the next in time. When two have the same time, nobody knows which came first,
- * so both are joined to their neighbors, and never to each other.
+ * From each reading to the next in time. Only this function joins readings, and it takes a line piece.
+ * A plain list of readings, which can have a gap in it, doesn’t fit here, and the type check says so.
+ * Of a group nobody knows which came first, so all of it is joined to its neighbors, and never to each other.
  */
-function jointsOf(marks: readonly Mark[], part: number): readonly Joint[] {
-  const times = [...new Set(marks.map((m) => m.reading.time))].map((time) =>
-    marks.filter((m) => m.reading.time === time),
+export const jointsOf = (
+  { groups }: Line,
+  spot: (g: Group, r: Reading) => Spot,
+): readonly Joint[] =>
+  groups.flatMap((before, i) =>
+    groups
+      .slice(i + 1, i + 2)
+      .flatMap((now) =>
+        before.readings.flatMap((a) =>
+          now.readings.map((b): Joint => [spot(before, a), spot(now, b)]),
+        ),
+      ),
   );
-  const spot = (m: Mark): Spot => ({ x: m.x, y: m.ys[part] ?? 0 });
-  return times
-    .slice(1)
-    .flatMap((now, i) =>
-      (times[i] ?? []).flatMap((a) => now.map((b): Joint => [spot(a), spot(b)])),
-    );
-}
 
 /** Small boxes along a line, so no word is written across it. */
 function along([a, b]: Joint): readonly Box[] {
@@ -123,24 +63,6 @@ function along([a, b]: Joint): readonly Box[] {
     w: dx + 4,
     h: Math.abs(dy) + 4,
   }));
-}
-
-function monthWords(
-  time: ReturnType<typeof monthAxis>,
-  x: (n: number) => number,
-  view: View,
-  text: number,
-) {
-  const month = x(time.months[1]?.at ?? time.to) - x(time.from),
-    full = view === 'plain' && month >= widthOf('September', text) + 6,
-    step = monthStep(month, widthOf(full ? 'September' : 'Mar', text) + text * 0.5);
-  return time.months
-    .filter((m) => (m.year * 12 + m.month) % step === 0)
-    .map((m, i) => ({
-      x: x(m.at) + month / 2,
-      words: step < 12 ? monthName(m.month, !full) : String(m.year),
-      year: step < 12 && (i === 0 || m.month < step) ? String(m.year) : null,
-    }));
 }
 
 export function layout(series: Series, view: View, width: number, rem = 1) {
@@ -157,46 +79,45 @@ export function layout(series: Series, view: View, width: number, rem = 1) {
   const values = axisOf(readings, unit),
     numbers = values.steps.map(axisNumber(values, unit)),
     left = Math.max(...numbers.map((n) => widthOf(n, text))) + text * 0.9;
-  const plot: Box = {
-    x: left,
-    y: text * 2.4,
-    w: width - left - r,
-    h: height * rem,
-  };
+  const plot: Box = { x: left, y: text * 2.4, w: width - left - r, h: height * rem };
   const y = linear(values.from, values.to, plot.y + plot.h, plot.y),
     floor = plot.y + plot.h + r * 2.6;
   const time = monthAxis(first.time, last.time),
     x = linear(time.from, time.to, plot.x + r, plot.x + plot.w),
     at = (t: string) => x(moment(t));
 
-  // Two readings at one time and with one value would hide each other, so they stand side by side.
-  const marks: readonly Mark[] = readings.map((reading) => {
-    const twins = readings.filter(
-      (o) => o.time === reading.time && o.values.join() === reading.values.join(),
-    );
+  // Two readings of one group and with one value would hide each other, so they stand side by side.
+  const markOf = (group: Group, reading: Reading): Mark => {
+    const twins = group.readings.filter((o) => o.values.join() === reading.values.join()),
+      side = sideOf(reading);
     return {
       reading,
-      x: at(reading.time) + (twins.indexOf(reading) - (twins.length - 1) / 2) * r * 2.2,
+      group,
+      x: at(group.time) + (twins.indexOf(reading) - (twins.length - 1) / 2) * r * 2.2,
       ys: reading.values.map(y),
-      shape: outside(reading) ? 'diamond' : 'circle',
+      shape: side === 'above' || side === 'below' ? 'diamond' : 'circle',
       fill: fillOf(reading),
     };
-  });
-  const markOf = new Map(marks.map((m) => [m.reading, m]));
+  };
+  const marks: readonly Mark[] = pieces
+    .flatMap(groupsIn)
+    .flatMap((g) => g.readings.map((reading) => markOf(g, reading)));
   const paths = pieces.flatMap((p) => {
     if (p.kind !== 'line') return [];
-    const run = p.readings.map((reading) => markOf.get(reading)).filter((m) => m !== undefined);
-    return p.readings[0].values.map((_, part) => ({
+    return first.values.map((_, part) => ({
       part,
-      joints: jointsOf(run, part),
+      joints: jointsOf(p, (g, reading) => {
+        const m = markOf(g, reading);
+        return { x: m.x, y: m.ys[part] ?? 0 };
+      }),
     }));
   });
 
   const holes = gapsOf(series).map((gap) => {
     const from = at(gap.from),
       to = at(dayAfter(gap.to)),
-      // A little air, so the ring around a chosen mark doesn’t touch the gap.
-      air = Math.min(r * 2.4, (to - from) * 0.1),
+      // Air for the marks beside it and the ring around a chosen one. A narrow gap has room for the marks only.
+      air = Math.min(r * 2.4, Math.max(r, (to - from) * 0.1), (to - from) * 0.35),
       top = plot.y - text * 0.6;
     const box: Box = { x: from + air, y: top, w: to - from - 2 * air, h: floor - top };
     return { gap, box };
@@ -206,15 +127,22 @@ export function layout(series: Series, view: View, width: number, rem = 1) {
     turn = holes.some(({ gap, box }) => gapWords(gap, box, text, { year })?.how === 'turned'),
     gaps = holes.map((g) => ({ ...g, words: gapWords(g.gap, g.box, text, { year, turn }) }));
 
-  const all = bandsOf(pieces, unit);
-  const bands = all.map(({ range, from, to }, i) => {
-    const air = r * 1.8,
-      start = all[i - 1]?.to === from ? at(from) : at(from) - air,
-      end = all[i + 1]?.from === to ? at(to) : at(to) + air;
+  const bare = marks.filter((m) => !m.reading.range).map((m) => m.x);
+  const bands = bandsOf(pieces, unit).map(({ range, from, to }, i, all) => {
+    const [a, b, air] = [at(from), at(to), r * 1.8],
+      [before, after] = [all[i - 1], all[i + 1]];
+    const step = {
+      start: before?.to === from && before.from !== from,
+      end: after?.from === to && from !== to,
+    };
+    // A small overhang, but never as far as a reading that has no range.
+    const start = Math.max(a - air, ...bare.filter((o) => o < a).map((o) => (o + a) / 2)),
+      end = Math.min(b + air, ...bare.filter((o) => o > b).map((o) => (o + b) / 2)),
+      x = step.start ? a : start;
     return {
       range,
-      x: start,
-      w: end - start,
+      x,
+      w: (step.end ? b : end) - x,
       top: y(range.high ?? values.to),
       bottom: y(range.low ?? values.from),
       edges: [range.high, range.low].filter((v) => v !== undefined).map(y),
@@ -231,51 +159,70 @@ export function layout(series: Series, view: View, width: number, rem = 1) {
   ];
   // Up to the top of the drawing, where only the unit is in the way.
   const room: Box = { x: plot.x, y: 0, w: width - plot.x, h: floor };
-  const put = (options: readonly Label[]) => {
+  const put = (options: readonly Label[]): readonly Label[] => {
     const found = place(options, taken, room);
-    if (found) taken.push(found.box);
-    return found;
+    if (!found) return [];
+    taken.push(found.box);
+    return [found];
   };
 
-  const names = (first.values.length === 2 ? PARTS[view] : []).flatMap((name, part) => {
+  const parts = first.values.length === 2 ? PARTS[view] : [];
+  const names = parts.flatMap((name, part) => {
     const w = widthOf(name, text, true),
       side = part === 0 ? -1 : 1;
-    const options = paths
-      .filter((p) => p.part === part)
-      .flatMap((p) => p.joints)
-      .flatMap(([spot]) =>
-        Array.from({ length: 6 }, (_, k) => ({
-          text: name,
-          box: { x: spot.x - r, y: spot.y - h / 2 + side * (r + h / 2 + 3 + k * 4), w, h },
-        })),
-      );
-    return put(options) ?? [];
-  });
-
-  let unsaid = false;
-  const labels = marks.flatMap((m) => {
-    const same = marks.filter((o) => o.reading.time === m.reading.time),
-      together = same.length > 1 && same.at(-1) === m ? `${same.length} at the same time` : '';
-    const words = markWords(m.reading, unit).map((w) => [w, together].filter(Boolean).join(', '));
-    if (!words[0]) return [];
-    const ys = together ? same.flatMap((o) => o.ys) : m.ys,
-      spot = { x: m.x, top: Math.min(...ys), bottom: Math.max(...ys) },
-      found = put(around(spot, [...new Set(words)], text, r + text * 0.45));
-    if (!found) unsaid = true;
-    return found ?? [];
-  });
-
-  const ranges = bands.flatMap((b, i) => {
-    if (sameRange(bands[i - 1]?.range, b.range, unit)) return [];
-    const words = rangeWords(b.range, unit);
-    const options = [`Example range ${words}`, `Range ${words}`, words].flatMap((said) =>
-      [b.bottom + 3, b.top - h - 3, b.bottom - h - 3].map((top) => ({
-        text: said,
-        box: { x: b.x + 2, y: top, w: widthOf(said, text), h },
-      })),
+    return put(
+      marks.flatMap((m) =>
+        Array.from({ length: 6 }, (_, k) => {
+          const middle = (m.ys[part] ?? 0) + side * (r + h / 2 + 3 + k * 4);
+          return { text: name, box: { x: m.x - r, y: middle - h / 2, w, h } };
+        }),
+      ),
     );
-    return put(options.filter((o) => o.box.w <= b.w)) ?? [];
   });
+
+  // “Under 40” breaks a line only when there is a reading beside it. Beside a gap, the gap is the reason.
+  const breaks = (m: Mark) => {
+    const i = pieces.findIndex((p) => groupsIn(p).includes(m.group));
+    return [pieces[i - 1], pieces[i + 1]].some((p) => p && p.kind !== 'gap');
+  };
+  const silent: Mark[] = [];
+  const labels = marks.flatMap((m) => {
+    const group = marks.filter((o) => o.group === m.group),
+      speaks = group.length > 1 && group.at(-1) === m;
+    const words = markWords(m.reading, series, {
+      breaks: m.reading.limit !== undefined && breaks(m),
+      together: speaks ? `${group.length} ${TOGETHER[m.group.by]}` : '',
+    });
+    if (!words[0]) return [];
+    const ys = speaks ? group.flatMap((o) => o.ys) : m.ys,
+      spot = { x: m.x, top: Math.min(...ys), bottom: Math.max(...ys) },
+      found = put(around(spot, words, text, r + text * 0.45));
+    if (found.length === 0) silent.push(m);
+    return found;
+  });
+
+  // One label for each range, at the first of its bands that has room.
+  const runs: (typeof bands)[] = [];
+  for (const b of bands) {
+    const run = runs.at(-1);
+    if (run && sameRange(run[0]?.range, b.range, unit)) run.push(b);
+    else runs.push([b]);
+  }
+  const ranges = runs.flatMap((run) =>
+    put(
+      run.flatMap((b) =>
+        rangeLabels(b.range, series)
+          .map((said) => ({ said, w: widthOf(said, text) }))
+          .filter(({ w }) => w <= b.w)
+          .flatMap(({ said, w }) =>
+            [b.bottom + 3, b.top - h - 3, b.bottom - h - 3].map((top) => ({
+              text: said,
+              box: { x: b.x + 2, y: top, w, h },
+            })),
+          ),
+      ),
+    ),
+  );
 
   return {
     width,
@@ -293,8 +240,14 @@ export function layout(series: Series, view: View, width: number, rem = 1) {
     ranges,
     names,
     labels,
-    /** True when a mark had no room for its word. Then the words stand under the chart. */
-    unsaid,
+    /** Said under the chart, because it has no room in it. Empty when everything has its place. */
+    unsaid: noRoomWords(series, view, {
+      gaps: gaps.filter((g) => !g.words).map((g) => g.gap),
+      names: names.length < parts.length,
+      // “70 to 99” alone doesn’t say what the band is.
+      ranges: ranges.length < runs.length || (runs.length > 0 && !ranges.some(namesRange)),
+      marks: silent,
+    }),
   };
 }
 

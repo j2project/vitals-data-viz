@@ -1,17 +1,9 @@
+import { Fragment } from 'react';
 import { clockWords, dayWords } from '../dates';
-import { readingsOf } from '../domain';
+import { groupsIn, readingsOf } from '../domain';
 import type { Piece, Reading, Series } from '../domain';
-import {
-  NO_READINGS,
-  flagWords,
-  gapDates,
-  gapLength,
-  rangeWords,
-  valueWords,
-  withUnit,
-} from '../words';
-import type { Unit } from '../units';
-import type { View } from '../words';
+import { flagWords, gapDates, gapLength, gapTitle, rangeCell, valueAndUnit } from '../words/parts';
+import type { View } from '../words/parts';
 import './table.css';
 
 interface TableProps {
@@ -20,36 +12,33 @@ interface TableProps {
   caption: string;
 }
 
-function rangeCell({ range, rangeUnread }: Reading, unit: Unit, view: View) {
-  if (range) return withUnit(rangeWords(range, unit), unit, view);
-  return rangeUnread ? 'can’t be drawn' : 'none';
-}
-
+/** A real space stands before each small text. A margin alone would run them together when they’re copied or read aloud. */
 function Row({
   r,
-  unit,
+  series,
   view,
   ranged,
-}: { r: Reading; ranged: boolean } & Pick<Series, 'unit'> & Pick<TableProps, 'view'>) {
+}: { r: Reading; ranged: boolean } & Pick<TableProps, 'series' | 'view'>) {
   const clock = clockWords(r.time);
   return (
     <tr data-record={r.record}>
       <th scope="row">
         {dayWords(r.time, { year: true })}
+        {clock && ' '}
         {clock && <small>{clock}</small>}
       </th>
       <td>
-        <strong>{withUnit(valueWords(r, unit, view), unit, view)}</strong>
+        <strong>{valueAndUnit(r, series, view)}</strong>
         {flagWords(r).map((f) => (
-          <small key={f} className="table__flag">
-            {f}
-          </small>
+          <Fragment key={f}>
+            {' '}
+            <small className="table__flag">{f}</small>
+          </Fragment>
         ))}
       </td>
-      {ranged && <td>{rangeCell(r, unit, view)}</td>}
-      <td>
-        {r.recorded}
-        <small>{r.record}</small>
+      {ranged && <td data-label="Example range">{rangeCell(r, series, view)}</td>}
+      <td data-label="On the record">
+        {r.recorded} <small>{r.record}</small>
       </td>
     </tr>
   );
@@ -57,7 +46,7 @@ function Row({
 
 const keyOf = (p: Piece) => {
   if (p.kind === 'gap') return p.from;
-  return p.kind === 'line' ? p.readings[0].record : p.reading.record;
+  return (p.kind === 'line' ? p.groups[0] : p.group).readings[0].record;
 };
 
 /** The same list as the chart, in the same order, with the gaps between the readings. */
@@ -69,14 +58,13 @@ export function Table({ series, view, caption }: TableProps) {
       return (
         <tr key={keyOf(p)} className="table__gap" data-gap>
           <td colSpan={ranged ? 4 : 3}>
-            <strong>{NO_READINGS}</strong> {gapDates(p, { year: true })}, {gapLength(p)}
+            <strong>{gapTitle(p)}</strong> {gapDates(p, { year: true })}, {gapLength(p)}
           </td>
         </tr>
       );
-    const readings = p.kind === 'line' ? p.readings : [p.reading];
-    return readings.map((r) => (
-      <Row key={r.record} r={r} unit={series.unit} view={view} ranged={ranged} />
-    ));
+    return groupsIn(p)
+      .flatMap((g) => g.readings)
+      .map((r) => <Row key={r.record} r={r} series={series} view={view} ranged={ranged} />);
   };
   return (
     <table className="table" data-view={view}>

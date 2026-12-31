@@ -14,14 +14,16 @@ import { readAddress, writeAddress } from './address';
 import type { Address, Place } from './address';
 import { Chart } from './chart/Chart';
 import { Table } from './chart/Table';
-import { axisWords } from './chart/layout';
+import { axisWords } from './chart/axis';
 import { KINDS, readingsOf, toSeries } from './domain';
 import type { SeriesKey } from './domain';
 import { PATIENT, RECORDS } from './records';
 import { FACTORS } from './units';
 import type { Unit } from './units';
-import { NAMES, codesOf, summary } from './words';
-import type { View } from './words';
+import { lineRule } from './words/drawing';
+import { NAMES } from './words/parts';
+import type { View } from './words/parts';
+import { codesOf, summary } from './words/series';
 
 const APP = 'Vitals and Labs Charts';
 
@@ -148,9 +150,7 @@ function SeriesPage({ place, tab, onTab }: { place: Place; tab: Tab; onTab: (t: 
         <section className="stack stack--s">
           <h2>How it’s drawn</h2>
           <p className="under__how">
-            A line joins two readings that are at most {series.longestGapInDays} days apart. That
-            number is a choice for this demo, not a medical rule.{' '}
-            {tab === 'chart' && axisWords(series)} Days are counted in UTC. LOINC{' '}
+            {lineRule(series)} {tab === 'chart' && axisWords(series)} Days are counted in UTC. LOINC{' '}
             {codesOf(kind.key).join(', ')}.
           </p>
         </section>
@@ -208,12 +208,13 @@ export function App() {
         'Look at the blood pressure. The record has nothing for April and May, so there is no line.',
         'Open Glucose and go to August 4. The lab wrote only “under 40”, so the mark is open and stands alone.',
         'Change the unit to mmol/L, then the view to Plain. The readings stay the same.',
-        'Open the table. It has every reading, and the gaps between them.',
+        'Open Weight, then the table. It has every reading, and the two gaps between them.',
       ]}
       limits={[
         'The person and every record are made up. The ranges are examples.',
         'It never says whether a value is good or bad.',
         'It’s built for up to about 200 readings in a series, not for live values.',
+        'A date in the future isn’t questioned. A wrong year on a record makes a long gap.',
         'No clinician, no patient and nobody with a screen reader has tried it yet.',
       ]}
     >

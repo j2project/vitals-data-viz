@@ -10,16 +10,16 @@ export interface Quantity {
 }
 
 export interface Coded {
-  readonly coding: readonly { readonly system: string; readonly code: string }[];
+  readonly coding?: readonly { readonly system: string; readonly code: string }[];
 }
 
-/** The part of a FHIR R4 Observation that the charts read. */
+/** The part of a FHIR R4 Observation that the charts read. What FHIR lets a record leave out can be missing here too. */
 export interface Observation {
   readonly resourceType: 'Observation';
-  readonly id: string;
+  readonly id?: string;
   readonly status: string;
   readonly code: Coded;
-  readonly subject: { readonly reference: string };
+  readonly subject?: { readonly reference?: string };
   readonly effectiveDateTime?: string;
   readonly valueQuantity?: Quantity;
   readonly component?: readonly { readonly code: Coded; readonly valueQuantity?: Quantity }[];

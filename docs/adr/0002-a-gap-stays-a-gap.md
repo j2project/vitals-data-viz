@@ -19,7 +19,9 @@ Between two readings nobody knows what happened. A line between them says that t
 Break the line, write “no readings” and the dates into the gap. The number of days belongs to the series and is shown under the chart.
 
 ## What follows
-Table and text name the gap too. The words have to fit on a phone.
+- Table, text and slider name the gap too.
+- The words have to fit on a phone. When they don’t, they stand right under the chart.
+- When a record from those days was left out, the gap says “No usable readings”. Then somebody did measure.
 
 ## When to look again
 When clinicians in a test read the break as an error of the page.

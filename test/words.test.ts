@@ -1,19 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { readAddress, writeAddress } from '../src/address';
-import { axisWords } from '../src/chart/layout';
+import { axisWords } from '../src/chart/axis';
 import { KINDS, readingsOf } from '../src/domain';
 import { RECORDS } from '../src/records';
-import {
-  NAMES,
-  flagWords,
-  rangeWords,
-  readingAloud,
-  summary,
-  valueWords,
-  withUnit,
-} from '../src/words';
-import type { View } from '../src/words';
-import { glucose, quantity, range, seriesOf } from './make';
+import { lineRule } from '../src/words/drawing';
+import { NAMES, flagWords, rangeWords, readingAloud, valueAndUnit } from '../src/words/parts';
+import type { View } from '../src/words/parts';
+import { summary } from '../src/words/series';
+import { glucose, range, seriesOf, under } from './make';
 import { NOT_SAID } from './not-said';
 
 const VIEWS: readonly View[] = ['dense', 'plain'];
@@ -21,8 +15,6 @@ const text = (records: Parameters<typeof seriesOf>[0], view: View = 'dense') => 
   const { lead, rest } = summary(seriesOf(records), view);
   return [lead, ...rest].join(' ');
 };
-const under = (time: string, value: number, comparator = '<') =>
-  glucose(time, value, { valueQuantity: { ...quantity(value, 'mg/dL'), comparator } });
 
 describe('the text of a series', () => {
   it('R14 says how many readings there are, from when to when, and when there are none', () => {
@@ -46,7 +38,7 @@ describe('the text of a series', () => {
       'No gap longer than 120 days.',
       'The first was 92 mg/dL, the last 97 mg/dL.',
       'Lowest: under 40 mg/dL, highest: 112 mg/dL.',
-      'The reading of August 4 says only “under 40 mg/dL”.',
+      'The reading of August 4 says only “under 40 mg/dL”, so no line goes to it or past it.',
       'The reading of December 22 isn’t final.',
       'Example range on the record: 70 to 99 mg/dL, then 74 to 106 mg/dL from July 14.',
       '2 readings are above it and 1 reading is below it.',
@@ -80,18 +72,19 @@ describe('the text of a series', () => {
     expect(text([a, b, under('2026-01-03', 80, '>')])).toContain('highest: 90 mg/dL or higher.');
     expect(text([a, b, under('2026-01-03', 90, '>=')])).toContain('highest: at least 90 mg/dL.');
     expect(text([under('2026-01-01', 40), under('2026-01-02', 40), b])).toContain(
-      '2 readings say only that the value is under or over a number: January 1 and January 2.',
+      '2 readings say only that the value is under or over a number, so no line goes to them or past them: January 1 and January 2.',
     );
   });
 
   it('R4 says how many records were left out, and why', () => {
     expect(text(RECORDS)).toContain('Nothing was left out.');
     expect(summary(seriesOf(RECORDS, 'heart-rate'), 'dense').rest).toContain(
-      '1 record left out: entered in error.',
+      '1 record left out: hr-05 of March 17, entered in error.',
     );
     const wrong = (status: string) => glucose('2026-01-01', 90, { status });
-    expect(text([wrong('cancelled'), wrong('entered-in-error'), wrong('cancelled')])).toBe(
-      'No readings. Looked for glucose (LOINC 2345-7, 14749-6) on this person’s record. 3 records left out: 2 cancelled, 1 entered in error.',
+    const [a, b, c] = [wrong('cancelled'), wrong('entered-in-error'), wrong('cancelled')];
+    expect(text([a, b, c])).toBe(
+      `No usable readings. Looked for glucose (LOINC 2345-7, 14749-6) on this person’s record. 3 records left out: ${a.id} of January 1, 2026 and ${c.id} of January 1, 2026, cancelled; ${b.id} of January 1, 2026, entered in error.`,
     );
   });
 
@@ -106,7 +99,7 @@ describe('the text of a series', () => {
   it('R6 says when there is no range, and when only some readings have one', () => {
     expect(text([glucose('2026-01-01', 90)])).toContain('No range on the record.');
     const some = text([glucose('2026-01-01', 90, range(70, 99)), glucose('2026-01-02', 90)]);
-    expect(some).toContain('1 reading has no range. No reading is outside it.');
+    expect(some).toContain('1 reading has no range. None of the others is outside it.');
     // A range that can’t be read is still a range on the record.
     const odd = glucose('2026-01-03', 90, range(70, 99, 'g/L'));
     expect(text([odd])).toContain('1 reading comes with a range that can’t be drawn here.');
@@ -114,23 +107,21 @@ describe('the text of a series', () => {
     const both = text([glucose('2026-01-01', 90, range(70, 99)), odd]);
     expect(both).toContain('1 reading comes with a range that can’t be drawn here.');
     expect(both).not.toContain('no range');
-    expect(rangeWords({ low: 95 }, '%')).toBe('95 or more');
-    expect(rangeWords({ high: 99 }, 'mg/dL')).toBe('up to 99');
+    expect(rangeWords({ low: 95 }, { unit: '%', decimals: 0 })).toBe('95 or more');
+    expect(rangeWords({ high: 99 }, { unit: 'mg/dL', decimals: 0 })).toBe('up to 99');
   });
 });
 
 describe('one reading', () => {
   it('R15 names a reading the way a person would say it', () => {
-    const all = readingsOf(seriesOf(RECORDS, 'blood-pressure'));
-    expect(readingAloud(all, 3, 'mmHg')).toBe('March 4, 128 over 82 mmHg');
-    const oxygen = readingsOf(seriesOf(RECORDS, 'oxygen'));
-    expect(readingAloud(oxygen, 8, '%')).toBe('August 11, 95 percent, 2 of 2 at the same time');
-    const sugar = readingsOf(seriesOf(RECORDS));
-    expect(readingAloud(sugar, 4, 'mg/dL')).toBe(
-      'August 4, under 40 mg/dL, below the range on the record',
+    expect(readingAloud(seriesOf(RECORDS, 'blood-pressure'), 3)).toBe('March 4, 128 over 82 mmHg');
+    expect(readingAloud(seriesOf(RECORDS, 'oxygen'), 8)).toBe(
+      'August 11, 95 percent, 2 of 2 at the same time',
     );
-    expect(readingAloud(sugar, 7, 'mg/dL')).toBe('December 22, 97 mg/dL, not final');
-    expect(readingAloud(sugar, 99, 'mg/dL')).toBe('No reading');
+    const sugar = seriesOf(RECORDS);
+    expect(readingAloud(sugar, 4)).toBe('August 4, under 40 mg/dL, below the range on the record');
+    expect(readingAloud(sugar, 7)).toBe('December 22, 97 mg/dL, not final');
+    expect(readingAloud(sugar, 99)).toBe('No reading');
   });
 
   it('R9 never shows a value without its unit', () => {
@@ -139,8 +130,9 @@ describe('one reading', () => {
         for (const view of VIEWS) {
           const s = seriesOf(RECORDS, kind.key, unit);
           for (const r of readingsOf(s)) {
-            const said = withUnit(valueWords(r, unit, view), unit, view);
-            expect(said).toMatch(/(mmHg|\/min|beats per minute|%|mg\/dL|mmol\/L|kg|lb)$/);
+            expect(valueAndUnit(r, s, view)).toMatch(
+              /(mmHg|\/min|beats per minute|%|mg\/dL|mmol\/L|kg|lb)$/,
+            );
           }
         }
   });
@@ -161,7 +153,8 @@ describe('what it never says', () => {
             means ?? '',
             ...rest,
             axisWords(s),
-            ...all.flatMap((r, i) => [readingAloud(all, i, unit), ...flagWords(r)]),
+            lineRule(s),
+            ...all.flatMap((r, i) => [readingAloud(s, i), ...flagWords(r)]),
           ];
           for (const sentence of said) expect(sentence).not.toMatch(NOT_SAID);
         }

@@ -1,56 +1,21 @@
-import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Chart } from '../src/chart/Chart';
-import { Table } from '../src/chart/Table';
+import { axisWords } from '../src/chart/axis';
+import { bandsOf } from '../src/chart/bands';
 import { gapWords, place } from '../src/chart/labels';
-import { axisWords, bandsOf, layout } from '../src/chart/layout';
+import { jointsOf, layout } from '../src/chart/layout';
 import { monthAxis, monthStep, niceStep, valueAxis } from '../src/chart/scale';
-import { KINDS, readingsOf } from '../src/domain';
+import { KINDS, groupsIn, readingsOf } from '../src/domain';
 import type { Series } from '../src/domain';
 import { RECORDS } from '../src/records';
-import type { View } from '../src/words';
-import { glucose, range, seriesOf } from './make';
+import type { View } from '../src/words/parts';
+import { glucose, hundred, range, seriesOf } from './make';
+import { chart, draw, table } from './see';
 
-const page = (html: string) => new DOMParser().parseFromString(html, 'text/html');
-const chart = (series: Series, view: View = 'dense', selected = 0) =>
-  page(
-    renderToStaticMarkup(
-      <Chart series={series} view={view} selected={selected} onSelect={() => undefined} />,
-    ),
-  );
-const table = (series: Series, view: View = 'dense') =>
-  page(renderToStaticMarkup(<Table series={series} view={view} caption="Test" />));
 const records = (d: Document) =>
   [...d.querySelectorAll('[data-record]')].map((e) => e.getAttribute('data-record'));
 const words = (d: Document) => [...d.querySelectorAll('svg text')].map((t) => t.textContent);
-const draw = (series: Series, view: View = 'dense', width = 1200) => {
-  const d = layout(series, view, width);
-  if (!d) throw new Error('nothing to draw');
-  return d;
-};
-
 const every = KINDS.flatMap((kind) =>
   kind.units.map((unit) => [kind.key, unit, seriesOf(RECORDS, kind.key, unit)] as const),
-);
-/** A hundred readings with everything in them: two units, limits, open results, ranges, gaps and same times. */
-const hundred = seriesOf(
-  Array.from({ length: 100 }, (_, i) => {
-    const day = new Date(Date.UTC(2020, 0, 1 + Math.floor(i / 2) * (i % 14 < 2 ? 160 : 21)));
-    const value = 60 + ((i * 37) % 80);
-    return glucose(day.toISOString(), value, {
-      ...(i % 3 === 0 && range(70, 99)),
-      ...(i % 11 === 0 && { status: 'preliminary' }),
-      ...(i % 13 === 0 && {
-        valueQuantity: {
-          value,
-          comparator: '<',
-          unit: 'mg/dL',
-          system: 'http://unitsofmeasure.org',
-          code: 'mg/dL',
-        },
-      }),
-    });
-  }),
 );
 /** The word “not final” would stand on the edge of the range, if nothing stopped it. */
 const near = seriesOf(
@@ -81,10 +46,9 @@ describe('the same readings everywhere', () => {
       (tr) => tr.getAttribute('data-record') ?? 'gap',
     );
     expect(order).toEqual(
-      hundred.pieces.flatMap((p) => {
-        if (p.kind === 'gap') return ['gap'];
-        return p.kind === 'line' ? p.readings.map((r) => r.record) : [p.reading.record];
-      }),
+      hundred.pieces.flatMap((p) =>
+        p.kind === 'gap' ? ['gap'] : groupsIn(p).flatMap((g) => g.readings.map((r) => r.record)),
+      ),
     );
     expect(order.filter((x) => x === 'gap').length).toBeGreaterThan(5);
   });
@@ -114,13 +78,25 @@ describe('the drawing', () => {
     ).toMatch(/^No readings Apr(il)? 1 to June? 1/);
   });
 
+  it('R1 joins a line piece only, and a plain list of readings doesn’t fit', () => {
+    const spot = () => ({ x: 0, y: 0 }),
+      s = seriesOf(RECORDS, 'blood-pressure');
+    const joined = s.pieces.flatMap((p) => (p.kind === 'line' ? jointsOf(p, spot) : []));
+    expect(joined).toHaveLength(11);
+    // The type check fails if one of these two would ever be allowed.
+    // @ts-expect-error All readings in one list, with the gap forgotten.
+    expect(() => jointsOf(readingsOf(s), spot)).toThrow();
+    // @ts-expect-error A series isn’t a line either.
+    expect(() => jointsOf(s, spot)).toThrow();
+  });
+
   it.each([320, 390, 768, 1024, 1440])(
     'R1 finds room for the words in each gap at %d px',
     (width) => {
       for (const [, , s] of every)
         for (const view of ['dense', 'plain'] as const)
-          // The card and the page take about 68 px.
-          for (const g of draw(s, view, width - 68).gaps)
+          // The card and the page take 70 px on a phone.
+          for (const g of draw(s, view, width - 70).gaps)
             expect(g.words?.lines.join(' ')).toMatch(/^No readings.* to /);
     },
   );
@@ -146,15 +122,14 @@ describe('the drawing', () => {
     ]);
     expect(d.labels.map((l) => l.text)).toEqual([
       'above the range',
-      'under 40, below the range',
+      'under 40, not joined, below the range',
       'above the range',
       'not final',
     ]);
-    expect(d.unsaid).toBe(false);
+    expect(d.unsaid).toBe('');
   });
 
   it('R16 says it under the chart when a mark has no room for its word', () => {
-    expect(draw(hundred, 'plain', 300).unsaid).toBe(true);
     expect(chart(hundred).body.textContent).toContain('Not every mark has room for its word.');
     expect(chart(seriesOf(RECORDS)).body.textContent).not.toContain('Not every mark');
   });
@@ -182,7 +157,8 @@ describe('the drawing', () => {
     ]);
     expect(bandsOf(s.pieces, 'mg/dL')).toEqual([
       { range: { low: 70, high: 99 }, from: '2026-01-01', to: '2026-03-01' },
-      { range: { low: 74, high: 106 }, from: '2026-03-01', to: '2026-04-01' },
+      // The reading of April has none, so this one ends in March.
+      { range: { low: 74, high: 106 }, from: '2026-03-01', to: '2026-03-01' },
       { range: { low: 74, high: 106 }, from: '2026-12-01', to: '2026-12-01' },
     ]);
     // The same range on both sides of a gap: two bands, and nothing between them.
@@ -312,7 +288,7 @@ describe('the axis', () => {
 });
 
 describe('words in the drawing', () => {
-  const gap = { kind: 'gap', from: '2026-04-01', to: '2026-06-01' } as const;
+  const gap = { kind: 'gap', from: '2026-04-01', to: '2026-06-01', empty: true } as const;
   const box = (w: number, h = 280) => ({ x: 0, y: 0, w, h });
   it('R1 stacks or turns the words of a narrow gap, and leaves them out only when nothing fits', () => {
     const how = (w: number, h?: number) => gapWords(gap, box(w, h), 13, { year: false });

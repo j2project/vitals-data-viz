@@ -18,35 +18,35 @@ The same thing happens in smaller ways. A lab writes “under 40”, and the cha
 
 ## What I designed
 
-**A gap is a thing of its own.** The rules turn health records into a list of pieces: a line, a point or a gap. The chart can only join what is inside a line piece, so it can’t draw through a gap, not even by mistake.
+**A gap is a thing of its own.** The rules turn health records into a list of pieces: a line, a point or a gap. The chart joins what is inside a line piece, and the only code that joins readings accepts nothing else. Handing it the whole list, with the gap in it, is a type error.
 
 **Three ways to read the same list.** Each series has a chart, a table and a text. All three get the same readings from the same rules, so nobody has to see a line to know what was measured.
 
-**Marks and words, not colors.** “Under 40” is an open mark that stands alone. Outside the range on the record is a diamond with the word “above” or “below”. Not final is a half-filled mark. All of it still reads in gray.
+**Marks and words, not colors.** “Under 40” is an open mark that stands alone, with the words “not joined”. Outside the range on the record is a diamond with the word “above” or “below”. Not final is a half-filled mark. All of it still reads in gray.
 
 **One switch for two readers.** The dense view uses the words of clinicians, the plain one everyday words and larger letters. The readings are the same, because leaving something out for patients would be a decision about them, without them.
 
 **What it won’t do:** say whether a value is good or bad, draw an arrow for a trend, or show a range that isn’t on the record. It can’t know those things.
 
-![A glucose chart in the plain view. One open mark stands alone and says “under 40, below the range”. The band for the range has a step in July, and the last mark is half-filled and says “not final”.](docs/images/glucose-plain-view.png)
+![A glucose chart in the plain view. One open mark stands alone and says “under 40, not joined, below the range”. The band for the range has a step in July, and the last mark is half-filled and says “not final”.](docs/images/glucose-plain-view.png)
 
 ## See it in two minutes
 
 1. Look at the blood pressure. The record has nothing for April and May, so there is no line. Move the slider under the chart and read the value above it.
-2. Open **Glucose** and go to August 4. The lab wrote only “under 40”. The mark is open and no line touches it.
+2. Open **Glucose** and go to August 4. The lab wrote only “under 40”. The mark is open and no line touches it. The text under the chart says why the line stops there.
 3. Press **mmol/L**, then **Plain**. Every number changes, no reading does.
-4. Press **Table**. Every reading is there with its value as it was recorded, and the gaps have rows of their own.
+4. Open **Weight** and press **Table**. Every reading is there with its value as it was recorded, and the two gaps have rows of their own.
 
 ## What this shows
 
 | Skill | Where to look |
 |---|---|
 | Designing for what isn’t known | The gap, “under 40” and “not final”. [Why a gap stays a gap](docs/adr/0002-a-gap-stays-a-gap.md) |
-| Drawing data without a chart library | Axis, marks and a free place for every word, in [`src/chart`](src/chart). The chart alone is 8.3 kB compressed |
-| Working with health records | FHIR Observations with LOINC codes and UCUM units. [`src/domain.ts`](src/domain.ts) leaves out what it can’t trust and says why |
+| Drawing data without a chart library | Axis, marks and a free place for every word, in [`src/chart`](src/chart). The chart alone is 9.6 kB compressed |
+| Working with health records | FHIR Observations with LOINC codes and UCUM units. [`src/reading.ts`](src/reading.ts) leaves out what it can’t trust, and the page names each record and says why |
 | Accessibility as part of the design | A table and a text for each chart, and the browser’s own slider. [`e2e/drawing.spec.ts`](e2e/drawing.spec.ts) measures the colors of the drawn lines and words |
-| Writing for two readers | Every sentence comes from [`src/words.ts`](src/words.ts), and a test looks for words that judge or advise |
-| Being open about mistakes | [Defects](docs/defects.md): what was wrong while it was built, and the test that would catch it now |
+| Writing for two readers | Every sentence about the readings comes from [`src/words`](src/words), and a test looks for words that judge or advise |
+| Being open about mistakes | [Defects](docs/defects.md): what was wrong while it was built, what an independent AI review found, and for nearly all of it the test that would catch it now |
 
 ![The idea as a drawing: a line of readings stops, a space says “No readings, April, May”, and the line starts again.](docs/images/architecture.svg)
 
@@ -61,17 +61,19 @@ npm install
 npm run dev
 ```
 
-`npm run check` runs everything: types, lint, unit tests, the build and the browser tests. The browser tests look for WCAG 2.2 AA problems in light and dark, and they check the layout at five widths from 320 to 1440 px. They use the Chrome on your computer.
+`npm run check` runs everything: types, lint, unit tests, the build and the browser tests. The browser tests look for WCAG 2.2 AA problems in light and dark, they check the layout at five widths from 320 to 1440 px, and they read each mark against the numbers and months printed on the axes. They use the Chrome on your computer.
 
 ## Limits
 
 - One made-up person and 53 made-up records, written by hand. The ranges are examples.
 - The number of days that counts as a gap is a choice for this demo, not a medical rule. It stands under each chart.
 - Days are counted in UTC. A real version would use the time zone of the patient.
+- A date in the future isn’t questioned. A wrong year on a record makes a long gap.
 - It’s built for up to about 200 readings in a series. No zoom, no drag, no live values.
 - A range on a blood pressure isn’t drawn. The text says when a record has one.
 - No clinician, no patient and nobody with a screen reader has tried it yet. The automated accessibility checks pass, and that isn’t the same.
-- Only Chrome has been tested.
+- Only Chrome has been tested, and no real phone.
+- With the browser’s text at twice the size on a phone, the name of the app runs behind the two buttons in the header. The charts, the table and the text still fit. The header is a shared part, so it has to be fixed there.
 - Nothing is saved except the light or dark theme.
 
 ## Related work

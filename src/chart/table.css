@@ -49,6 +49,27 @@
 [data-theme='dark'] .table__gap td {
   background: var(--surface-base);
 }
+/* A phone with letters twice as large has no room for four columns. Each reading becomes a block, and names its parts. */
+@media (max-width: 18em) {
+  .table thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .table tr {
+    display: grid;
+    padding-block: 0.6rem;
+    border-block-end: 1px solid var(--border-subtle);
+  }
+  .table tbody th,
+  .table tbody td {
+    padding: 0;
+    border: 0;
+  }
+  .table [data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--text-secondary);
+  }
+}
 @media (max-width: 60em) {
   .table small {
     display: block;

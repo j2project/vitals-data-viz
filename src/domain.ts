@@ -1,10 +1,11 @@
 /**
  * The rules, with no React: from health records to a list of readings and gaps.
- * Chart, table and text all get this one list. A gap is a piece of its own, so nothing can be drawn through it.
+ * Chart, table and text all get this one list. A gap is a piece of its own, and only a line piece can be joined.
  */
-import { dayAfter, dayBefore, daysApart, moment, toUtc } from './dates';
-import type { Coded, Observation, Quantity } from './records';
-import { convert, show, unitOf } from './units';
+import { dayAfter, dayBefore, dayOf, daysApart, moment, onlyDate, toUtc } from './dates';
+import { loincOf, toReading } from './reading';
+import type { Observation } from './records';
+import { decimalsUntil, show } from './units';
 import type { Unit } from './units';
 
 export type SeriesKey = 'blood-pressure' | 'heart-rate' | 'oxygen' | 'glucose' | 'weight';
@@ -34,13 +35,36 @@ export interface Reading {
   readonly record: string;
 }
 
-export type Piece =
-  /** Two or more, close enough to join. */
-  | { readonly kind: 'line'; readonly readings: readonly [Reading, Reading, ...Reading[]] }
-  /** Alone, or a value like “under 40”. */
-  | { readonly kind: 'point'; readonly reading: Reading }
+/**
+ * Readings whose order nobody knows: of one time, or of a whole day when a record of that day has only the date.
+ * Mostly there is just one.
+ */
+export interface Group {
+  /** The time they share, or only the day. */
+  readonly time: string;
+  readonly by: 'time' | 'day';
+  readonly readings: readonly [Reading, ...Reading[]];
+}
+
+/** Close enough to join. */
+export interface Line {
+  readonly kind: 'line';
+  readonly groups: readonly [Group, Group, ...Group[]];
+}
+/** Alone, or with a value like “under 40”. */
+export interface Point {
+  readonly kind: 'point';
+  readonly group: Group;
+}
+export interface Gap {
+  readonly kind: 'gap';
   /** The first and the last day without a reading. */
-  | { readonly kind: 'gap'; readonly from: string; readonly to: string };
+  readonly from: string;
+  readonly to: string;
+  /** False: the record has something from these days, but nothing that can be used. */
+  readonly empty: boolean;
+}
+export type Piece = Line | Point | Gap;
 
 export type Reason =
   | 'entered in error'
@@ -53,15 +77,27 @@ export type Reason =
   | 'unknown unit'
   | 'a unit that doesn’t fit'
   | 'unknown sign before the value'
+  | 'no code'
+  | 'no ID'
+  | 'not clear whose it is'
   | 'filed under another person'
   | 'the same record twice';
+
+export interface LeftOut {
+  readonly record: string;
+  readonly reason: Reason;
+  /** Null when the record has no whole date. */
+  readonly time: string | null;
+}
 
 export interface Series {
   readonly key: SeriesKey;
   readonly unit: Unit;
+  /** Enough that a number and the words beside it agree: 99.4 and not 99, when the range ends at 99. */
+  readonly decimals: number;
   readonly longestGapInDays: number;
   readonly pieces: readonly Piece[];
-  readonly leftOut: readonly { readonly record: string; readonly reason: Reason }[];
+  readonly leftOut: readonly LeftOut[];
 }
 
 export interface Kind {
@@ -115,124 +151,49 @@ export const KINDS: readonly [Kind, ...Kind[]] = [
   },
 ];
 
-const FINAL: ReadonlyMap<string, boolean> = new Map([
-  ['final', true],
-  ['amended', true],
-  ['corrected', true],
-  ['preliminary', false],
-]);
-const NOT_USED: ReadonlyMap<string, Reason> = new Map([
-  ['entered-in-error', 'entered in error'],
-  ['cancelled', 'cancelled'],
-  ['registered', 'no result yet'],
-]);
-const LIMITS: ReadonlyMap<string, Limit> = new Map([
-  ['<', 'under'],
-  ['<=', 'at most'],
-  ['>', 'over'],
-  ['>=', 'at least'],
-]);
-
-const loincOf = (code: Coded) =>
-  code.coding.filter((c) => c.system === 'http://loinc.org').map((c) => c.code);
-
-const number = (q: Quantity | undefined) =>
-  typeof q?.value === 'number' && Number.isFinite(q.value) ? q.value : null;
-
-/** The value in the unit shown, if its own unit fits the code it came with. */
-function valueIn(q: Quantity, unit: Unit, fits: readonly Unit[]): number | null {
-  const own = unitOf(q),
-    value = number(q);
-  return own && value !== null && fits.includes(own) ? convert(value, own, unit) : null;
+/** A record with only a date can be from any hour. Then nobody knows the order of that whole day. */
+function groupsOf(readings: readonly Reading[]): readonly Group[] {
+  const vague = new Set(readings.map((r) => r.time).filter(onlyDate)),
+    groups: Group[] = [];
+  for (const r of readings) {
+    const day = dayOf(r.time),
+      by = vague.has(day) ? 'day' : 'time',
+      time = by === 'day' ? day : r.time,
+      open = groups.at(-1);
+    if (open?.time === time)
+      groups[groups.length - 1] = { ...open, readings: [...open.readings, r] };
+    else groups.push({ time, by, readings: [r] });
+  }
+  return groups;
 }
 
-/** Only what the record brings. If one side can’t be read, or there are two ranges to choose from, there is none. */
-function rangeOf(o: Observation, unit: Unit, fits: readonly Unit[]): Range | null {
-  const [only, second] = o.referenceRange ?? [];
-  if (!only || second) return null;
-  const low = only.low && valueIn(only.low, unit, fits),
-    high = only.high && valueIn(only.high, unit, fits);
-  if (low === null || high === null) return null;
-  if (low !== undefined && high !== undefined) return low <= high ? { low, high } : null;
-  if (low !== undefined) return { low };
-  return high === undefined ? null : { high };
-}
-
-const written = (q: Quantity) => `${q.comparator ?? ''}${q.value} ${q.unit ?? q.code ?? ''}`;
-
-type Found = Pick<Reading, 'values' | 'recorded' | 'limit'>;
-
-function twoNumbers(o: Observation, kind: Kind, parts: readonly [string, string], unit: Unit) {
-  const [top, bottom] = parts.map((code) => {
-    const same = (o.component ?? []).filter((c) => loincOf(c.code).includes(code));
-    return same.length === 1 ? same[0]?.valueQuantity : undefined;
-  });
-  if (number(top) === null || number(bottom) === null || !top || !bottom)
-    return 'no exact value for both numbers';
-  if (top.comparator || bottom.comparator) return 'no exact value for both numbers';
-  const a = valueIn(top, unit, kind.units),
-    b = valueIn(bottom, unit, kind.units);
-  if (a === null || b === null) return 'unknown unit';
-  return { values: [a, b], recorded: `${top.value}/${written(bottom)}` } as const;
-}
-
-function oneNumber(o: Observation, unit: Unit, fits: readonly Unit[]): Found | Reason {
-  const q = o.valueQuantity;
-  if (!q || number(q) === null) return 'no value';
-  if (!unitOf(q)) return 'unknown unit';
-  const value = valueIn(q, unit, fits);
-  if (value === null) return 'a unit that doesn’t fit';
-  if (!q.comparator) return { values: [value], recorded: written(q) };
-  const limit = LIMITS.get(q.comparator);
-  if (!limit) return 'unknown sign before the value';
-  return { values: [value], recorded: written(q), limit };
-}
-
-/** One record becomes a reading, or the reason why it can’t. */
-function toReading(o: Observation, kind: Kind, unit: Unit, patient: string): Reading | Reason {
-  if (o.subject.reference !== patient) return 'filed under another person';
-  const final = FINAL.get(o.status);
-  if (final === undefined) return NOT_USED.get(o.status) ?? 'unknown status';
-  const time = toUtc(o.effectiveDateTime);
-  if (!time) return 'no whole date';
-  // A code for mass with a unit for moles contradicts itself. Nobody can tell which one is right.
-  const fits = kind.units.filter((u) =>
-    loincOf(o.code).every((code) => kind.codes.get(code)?.includes(u) ?? true),
-  );
-  const found = kind.parts ? twoNumbers(o, kind, kind.parts, unit) : oneNumber(o, unit, fits);
-  if (typeof found === 'string') return found;
-  const range = kind.parts ? null : rangeOf(o, unit, fits);
-  const unread = !range && (o.referenceRange?.length ?? 0) > 0;
-  return {
-    ...found,
-    time,
-    final,
-    record: o.id,
-    ...(range && { range }),
-    ...(unread && { rangeUnread: true }),
-  };
-}
-
-function split(readings: readonly Reading[], longestGapInDays: number): readonly Piece[] {
+function split(
+  groups: readonly Group[],
+  longestGapInDays: number,
+  leftOut: readonly LeftOut[],
+): readonly Piece[] {
   const pieces: Piece[] = [];
-  let run: Reading[] = [];
+  let run: Group[] = [];
   const close = () => {
     const [first, second, ...rest] = run;
-    if (first && second) pieces.push({ kind: 'line', readings: [first, second, ...rest] });
-    else if (first) pieces.push({ kind: 'point', reading: first });
+    if (first && second) pieces.push({ kind: 'line', groups: [first, second, ...rest] });
+    else if (first) pieces.push({ kind: 'point', group: first });
     run = [];
   };
-  readings.forEach((r, i) => {
-    const before = readings[i - 1];
-    if (before && daysApart(before.time, r.time) > longestGapInDays) {
+  groups.forEach((g, i) => {
+    const before = groups[i - 1];
+    if (before && daysApart(before.time, g.time) > longestGapInDays) {
       close();
-      pieces.push({ kind: 'gap', from: dayAfter(before.time), to: dayBefore(r.time) });
+      const from = dayAfter(before.time),
+        to = dayBefore(g.time);
+      const empty = !leftOut.some(({ time }) => time && dayOf(time) >= from && dayOf(time) <= to);
+      pieces.push({ kind: 'gap', from, to, empty });
     }
     // Nobody knows where “under 40” really is, so no line can lead to it, away from it or past it.
-    if (r.limit) {
+    if (g.readings.some((r) => r.limit)) {
       close();
-      pieces.push({ kind: 'point', reading: r });
-    } else run.push(r);
+      pieces.push({ kind: 'point', group: g });
+    } else run.push(g);
   });
   close();
   return pieces;
@@ -245,37 +206,79 @@ export function toSeries(
   patient: string,
 ): Series {
   const readings: Reading[] = [],
-    leftOut: { record: string; reason: Reason }[] = [],
-    seen = new Set<string>();
+    leftOut: LeftOut[] = [],
+    used = new Set<string>();
   for (const o of records) {
-    if (!loincOf(o.code).some((code) => kind.codes.has(code))) continue;
-    const reading = seen.has(o.id) ? 'the same record twice' : toReading(o, kind, unit, patient);
-    seen.add(o.id);
-    if (typeof reading === 'string') leftOut.push({ record: o.id, reason: reading });
-    else readings.push(reading);
+    // Another type of record belongs to another series. One without any code could belong here.
+    if (o.code.coding?.length && !loincOf(o.code).some((code) => kind.codes.has(code))) continue;
+    const found =
+      o.id && used.has(o.id) ? 'the same record twice' : toReading(o, kind, unit, patient);
+    if (typeof found === 'string')
+      leftOut.push({ record: o.id ?? 'one', reason: found, time: toUtc(o.effectiveDateTime) });
+    else {
+      // Only a used one. After a record entered in error, its correction can come with the same ID.
+      used.add(found.record);
+      readings.push(found);
+    }
   }
-  // Two readings at one time keep the order of the records.
+  // Readings of one time keep the order of the records.
   readings.sort((a, b) => moment(a.time) - moment(b.time));
   const { key, longestGapInDays } = kind;
-  return { key, unit, longestGapInDays, pieces: split(readings, longestGapInDays), leftOut };
+  return {
+    key,
+    unit,
+    decimals: decimalsFor(readings, unit),
+    longestGapInDays,
+    pieces: split(groupsOf(readings), longestGapInDays, leftOut),
+    leftOut,
+  };
 }
 
+export const groupsIn = (p: Piece | undefined): readonly Group[] => {
+  if (p?.kind === 'line') return p.groups;
+  return p?.kind === 'point' ? [p.group] : [];
+};
 export const readingsOf = (s: Series): readonly Reading[] =>
-  s.pieces.flatMap((p) => (p.kind === 'line' ? p.readings : p.kind === 'point' ? [p.reading] : []));
-
-export type Gap = Extract<Piece, { kind: 'gap' }>;
+  s.pieces.flatMap((p) => groupsIn(p).flatMap((g) => g.readings));
 export const gapsOf = (s: Series): readonly Gap[] => s.pieces.filter((p) => p.kind === 'gap');
 
-/** Where a reading stands to the range on its own record. Null when it’s inside, or when nobody can tell. */
-export function outside({ values: [value], limit, range }: Reading): 'above' | 'below' | null {
-  if (!range) return null;
-  const { low = -Infinity, high = Infinity } = range;
-  // “Under 40” is below 40 for sure. Whether it’s below 30, nobody knows.
-  if (limit !== 'over' && limit !== 'at least' && (limit === 'under' ? value <= low : value < low))
-    return 'below';
-  if (limit !== 'under' && limit !== 'at most' && (limit === 'over' ? value >= high : value > high))
-    return 'above';
-  return null;
+/** “Under 40” with a range of 30 to 100 can be on either side of 30. That is an answer too, and not the same as inside. */
+export type Side = 'above' | 'below' | 'inside' | 'unknown';
+
+/** Where a reading stands to the range on its own record. Null without a range. */
+export function sideOf(r: Reading, rounded = (v: number) => v): Side | null {
+  if (!r.range) return null;
+  const { limit } = r,
+    [value, low = -Infinity, high = Infinity] = [r.values[0], r.range.low, r.range.high].map((v) =>
+      v === undefined ? v : rounded(v),
+    );
+  if (value === undefined) return null;
+  if (limit === 'under' || limit === 'at most') {
+    if (limit === 'under' ? value <= low : value < low) return 'below';
+    // None of these five can be less than zero, so a range that starts there is open below.
+    return low <= 0 && value <= high ? 'inside' : 'unknown';
+  }
+  if (limit) {
+    if (limit === 'over' ? value >= high : value > high) return 'above';
+    return high === Infinity && value >= low ? 'inside' : 'unknown';
+  }
+  if (value < low) return 'below';
+  return value > high ? 'above' : 'inside';
+}
+
+/** All readings of a series get the same number of decimals, so the chart, the table and the text say the same. */
+function decimalsFor(readings: readonly Reading[], unit: Unit): number {
+  const n = decimalsUntil(unit, (rounded) =>
+    readings.every((r) => sideOf(r, rounded) === sideOf(r)),
+  );
+  // 0.2 and 0.4 aren’t both 0. One decimal more has to be enough, or it would claim too much.
+  const hidden = [0, 1].some((part) => {
+    const all = readings.flatMap((r) => r.values[part] ?? []),
+      [low, high] = [Math.min(...all), Math.max(...all)];
+    const alike = (d: number) => show(low, unit, d) === show(high, unit, d);
+    return low < high && alike(n) && !alike(n + 1);
+  });
+  return hidden ? n + 1 : n;
 }
 
 /** Two labs can write one range in two units. It’s the same range when it reads the same. */

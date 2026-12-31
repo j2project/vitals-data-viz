@@ -2,7 +2,7 @@
 import { KINDS } from './domain';
 import type { Kind } from './domain';
 import type { Unit } from './units';
-import type { View } from './words';
+import type { View } from './words/parts';
 
 const UNITS: ReadonlyMap<string, Unit> = new Map([
   ['mmhg', 'mmHg'],

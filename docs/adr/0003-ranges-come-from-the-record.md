@@ -18,7 +18,9 @@ A band for “normal” helps to read a chart. Normal depends on the lab, the me
 Only the range on the record. Without one, the text under the chart says “No range on the record”.
 
 ## What follows
-A range can change in the middle of a series, for example with a new lab. Then the band has a step.
+- A range can change in the middle of a series, for example with a new lab. Then the band has a step.
+- When the next reading has no range, the band ends at the last one that has it. Otherwise a reading would lie in a range that isn’t its own.
+- “Under 40” with a range of 30 to 100 can be inside or below. The text says that nobody can tell.
 
 ## When to look again
 When somebody with clinical responsibility brings ranges and signs for them.

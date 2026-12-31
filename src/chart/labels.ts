@@ -1,6 +1,6 @@
 /** Words inside the drawing: which wording fits, and where it covers nothing. */
 import type { Gap } from '../domain';
-import { NO_READINGS, gapDates, gapLength } from '../words';
+import { gapDates, gapLength, gapTitle } from '../words/parts';
 
 /** Left, top, width, height. */
 export interface Box {
@@ -65,8 +65,8 @@ export interface GapWords {
   readonly how: 'wide' | 'stacked' | 'turned';
 }
 
-/** “No readings” is always the same, so its real width is known: a little under six times the size of its letters. */
-const NO_READINGS_WIDTH = 5.95;
+/** Only two titles are possible, so their real widths are known, measured in the size of their letters. */
+const TITLE = { empty: 5.95, unusable: 9.5 } as const;
 
 /** The words belong inside the gap, on a phone too. Null when not even one turned line fits. */
 export function gapWords(
@@ -79,20 +79,21 @@ export function gapWords(
     short = gapDates(g, { year, short: true }),
     days = gapLength(g),
     pad = size * 0.7;
-  const title = NO_READINGS_WIDTH * size;
+  const said = gapTitle(g),
+    title = (g.empty ? TITLE.empty : TITLE.unusable) * size;
   for (const dates of [long, short]) {
     if (!turn && Math.max(title * 1.5, widthOf(dates, size)) + 2 * pad <= box.w)
-      return { lines: [NO_READINGS, dates, days], how: 'wide' };
+      return { lines: [said, dates, days], how: 'wide' };
   }
   const [from = '', to] = short.split(' to '),
     stack = to ? [from, `to ${to}`] : [from];
   if (!turn && Math.max(title, ...stack.map((l) => widthOf(l, size))) + pad <= box.w)
-    return { lines: [NO_READINGS, ...stack, days], how: 'stacked' };
+    return { lines: [said, ...stack, days], how: 'stacked' };
   for (const dates of [long, short]) {
     if (Math.max(title, widthOf(dates, size)) + pad <= box.h && box.w >= 2.9 * size)
-      return { lines: [NO_READINGS, dates], how: 'turned' };
+      return { lines: [said, dates], how: 'turned' };
   }
-  const one = `${NO_READINGS}, ${short}`;
+  const one = `${said}, ${short}`;
   return box.w >= 1.3 * size && widthOf(one, size) + pad <= box.h
     ? { lines: [one], how: 'turned' }
     : null;

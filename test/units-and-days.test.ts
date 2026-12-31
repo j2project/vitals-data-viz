@@ -1,16 +1,18 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { clockWords, dayAfter, dayBefore, dayWords, daysApart, toUtc } from '../src/dates';
-import { gapsOf, outside, readingsOf } from '../src/domain';
+import { gapsOf, readingsOf, sideOf } from '../src/domain';
 import { RECORDS } from '../src/records';
 import { FACTORS, convert, show, smallestStep, unitOf } from '../src/units';
 import type { Unit } from '../src/units';
-import { summary } from '../src/words';
+import { summary } from '../src/words/series';
 import { glucose, kindOf, seriesOf } from './make';
 
 describe('units', () => {
   it('R9 converts glucose and weight with one factor for each pair', () => {
     expect(convert(180.156, 'mg/dL', 'mmol/L')).toBeCloseTo(10, 10);
     expect(convert(1, 'lb', 'kg')).toBe(0.45359237);
+    // Without cleaning up it would be 99.08579999999999, and a little below a range that starts at 99.0858.
+    expect(convert(5.5, 'mmol/L', 'mg/dL')).toBe(99.0858);
     expect(FACTORS).toHaveLength(2);
   });
 
@@ -57,7 +59,7 @@ describe('units', () => {
         const [value, low, high] = [r.values[0], r.range?.low ?? 0, r.range?.high ?? 0].map((v) =>
           Number(show(v, unit)),
         );
-        const side = outside(r);
+        const side = sideOf(r);
         if (side === 'above') expect(value).toBeGreaterThan(high ?? 0);
         if (side === 'below') expect(value).toBeLessThan(low ?? 0);
       }
@@ -112,9 +114,11 @@ describe('time zones', () => {
       glucose('2026-01-01T23:30:00-08:00', 90),
       glucose('2026-05-03T00:00:00Z', 91),
     ]);
-    expect(gapsOf(later)).toEqual([{ kind: 'gap', from: '2026-01-03', to: '2026-05-02' }]);
+    expect(gapsOf(later)).toEqual([
+      { kind: 'gap', from: '2026-01-03', to: '2026-05-02', empty: true },
+    ]);
     expect(gapsOf(seriesOf(RECORDS, 'blood-pressure'))).toEqual([
-      { kind: 'gap', from: '2026-04-01', to: '2026-06-01' },
+      { kind: 'gap', from: '2026-04-01', to: '2026-06-01', empty: true },
     ]);
     expect(kindOf('glucose').longestGapInDays).toBe(120);
   });

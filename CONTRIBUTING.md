@@ -14,8 +14,8 @@ npm run check
 
 ## Where things go
 
-- **The rules live in `src/domain.ts`**, with nothing from React in it. If a rule changes, change it there and in the [technical specification](docs/technical-specification.md).
-- **Every sentence and every word beside a mark comes from `src/words.ts`.** Chart, table and text use the same ones. They never say why something happened or what to do.
+- **The rules live in `src/domain.ts` and `src/reading.ts`**, with nothing from React in them. If a rule changes, change it there and in the [technical specification](docs/technical-specification.md).
+- **Every sentence about the readings and every word beside a mark comes from `src/words`.** Chart, table, slider and text use the same ones. The names of buttons and tabs, and the texts of the page around the charts, are in `src/App.tsx`. They never say why something happened or what to do.
 - **`src/chart/layout.ts` decides where things go**, as a plain function that can be tested without a screen.
 - **`src/system` is a copy.** It comes from [Healthcare AI Components](https://github.com/j2project/healthcare-ai-components). Change the part there, release it, and copy it here with that repo’s `scripts/sync-system.mjs`. The same goes for the files listed in `src/system/SYSTEM.json`.
 - `index.html` and the files in `public` are made by a script in the same repo.

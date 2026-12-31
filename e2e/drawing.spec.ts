@@ -1,34 +1,8 @@
 /** What the shared checks can’t see: the real letters and the real colors of the drawing. */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { goTo } from './views';
-
-const SERIES = [
-  'blood-pressure',
-  'heart-rate',
-  'oxygen',
-  'glucose',
-  'glucose?unit=mmol',
-  'weight',
-  'weight?unit=lb',
-];
-const ALL = SERIES.flatMap((s) => [s, `${s}${s.includes('?') ? '&' : '?'}view=plain`]);
-
-/** The page changes, then the chart measures its place and draws in that size. */
-async function open(page: Page, address: string) {
-  await page.goto(`/#/${address}`);
-  await page.waitForFunction((address) => {
-    const box = document.querySelector('.chart'),
-      drawn = Number(box?.querySelector('svg')?.getAttribute('width')),
-      here = document.querySelector('[aria-current="page"]')?.getAttribute('href') ?? '-';
-    const view = address.includes('plain') ? 'plain' : 'dense';
-    return (
-      `#/${address}`.startsWith(here.split('?')[0] ?? '-') &&
-      box?.matches(`[data-view=${view}]`) &&
-      drawn === Math.max(240, box.clientWidth)
-    );
-  }, address);
-}
+import { ALL, largeText, open } from './charts';
+import { goTo, showTable } from './views';
 
 /** Words that run out of the card or their gap, cover each other, or cover a reading or the edge of a range. */
 const collisions = (page: Page) =>
@@ -88,22 +62,66 @@ for (const width of [320, 390, 768, 1024, 1440])
     for (const address of ALL) {
       await open(page, address);
       expect(await collisions(page), address).toEqual([]);
+      expect(await unsaid(page), address).toEqual([]);
     }
   });
 
-test('R20 the words still have their place with letters twice as large', async ({ page }) => {
-  test.slow();
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.addInitScript(() =>
-    document.addEventListener('DOMContentLoaded', () => {
-      document.documentElement.style.fontSize = '200%';
-    }),
-  );
-  for (const address of ALL) {
-    await open(page, address);
-    expect(await collisions(page), address).toEqual([]);
-  }
-});
+/** Everything a person has to know is in the drawing, or in the sentence right under it. */
+const unsaid = (page: Page) =>
+  page.evaluate(() => {
+    const said = (selector: string) =>
+      [...document.querySelectorAll(selector)].map((e) => e.textContent).join(' ');
+    const under = said('.chart__key'),
+      out: string[] = [];
+    for (const gap of document.querySelectorAll('.chart [data-gap]'))
+      if (!/No (usable )?readings/.test(gap.textContent + under)) out.push('a gap has no words');
+    if (document.querySelector('.c-stem'))
+      for (const [name, instead] of [
+        [/Systolic|Top number/, /upper line/],
+        [/Diastolic|Bottom number/, /lower one/],
+      ] as const)
+        if (!name.test(said('.c-word--name')) && !instead.test(under))
+          out.push(`no ${name.source}`);
+    if (document.querySelector('.c-band') && !/range/i.test(said('.c-word--range') + under))
+      out.push('the band has no words');
+    return out;
+  });
+
+/** What sticks out of the page to the right, and whether the page scrolls sideways. */
+const tooWide = (page: Page) =>
+  page.evaluate(() => {
+    const { clientWidth, scrollWidth } = document.documentElement;
+    return [
+      ...[...document.querySelectorAll('main *')]
+        .filter((e) => e.getBoundingClientRect().right > clientWidth + 1)
+        .map((e) => `${e.tagName} “${e.textContent.trim().slice(0, 30)}”`),
+      ...(scrollWidth > clientWidth ? [`sideways by ${scrollWidth - clientWidth} px`] : []),
+    ];
+  });
+
+for (const width of [320, 390, 1280])
+  test(`R20 with letters twice as large, nothing is covered, cut off or left unsaid at ${width}px`, async ({
+    page,
+  }) => {
+    test.slow();
+    await page.setViewportSize({ width, height: 900 });
+    await largeText(page);
+    for (const address of ALL) {
+      await open(page, address);
+      const { rem, letters } = await page.evaluate(() => ({
+        rem: getComputedStyle(document.documentElement).fontSize,
+        letters: getComputedStyle(document.querySelector('.c-step') ?? document.body).fontSize,
+      }));
+      // If the setting didn’t arrive, the test would prove nothing.
+      expect([rem, letters]).toEqual(['32px', address.includes('plain') ? '32px' : '26px']);
+      expect(await collisions(page), address).toEqual([]);
+      expect(await unsaid(page), address).toEqual([]);
+      expect(await tooWide(page), address).toEqual([]);
+      await showTable(page);
+      expect(await tooWide(page), `table of ${address}`).toEqual([]);
+      await page.goto('about:blank');
+    }
+  });
 
 /** The color of each word and shape in the chart, and the places where it is drawn. */
 const inks = (page: Page) =>

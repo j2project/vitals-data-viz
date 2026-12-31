@@ -22,12 +22,16 @@ export const FACTORS = [
   { one: 'lb', is: 0.45359237, of: 'kg' },
 ] as const satisfies readonly { one: Unit; is: number; of: Unit }[];
 
-/** Not rounded. Null when there is no factor, so two units can never share an axis by accident. */
+/** Multiplying leaves a trace in the last digits, 99.08579999999999 for 99.0858. No record is that exact. */
+const FINEST = 12;
+const clean = (value: number) => Number(value.toFixed(FINEST));
+
+/** Not rounded for the screen. Null when there is no factor, so two units can never share an axis by accident. */
 export function convert(value: number, from: Unit, to: Unit): number | null {
   if (from === to) return value;
   for (const f of FACTORS) {
-    if (f.one === from && f.of === to) return value * f.is;
-    if (f.of === from && f.one === to) return value / f.is;
+    if (f.one === from && f.of === to) return clean(value * f.is);
+    if (f.of === from && f.one === to) return clean(value / f.is);
   }
   return null;
 }
@@ -42,8 +46,19 @@ const DECIMALS: Readonly<Record<Unit, number>> = {
   lb: 1,
 };
 
-/** The only place that rounds, and only for the screen. */
-export const show = (value: number, unit: Unit) => value.toFixed(DECIMALS[unit]);
+/** The only place that rounds, and only for the screen. More decimals only where they say something: 99.4, but 99 and not 99.0. */
+export function show(value: number, unit: Unit, decimals = DECIMALS[unit]): string {
+  const usual = value.toFixed(DECIMALS[unit]),
+    fine = value.toFixed(decimals);
+  return Number(fine) === Number(usual) ? usual : fine;
+}
 
-/** The smallest difference the screen can show in this unit. */
+/** The first number of decimals, from the usual one up, with which the screen says what is true. */
+export function decimalsUntil(unit: Unit, agrees: (rounded: (v: number) => number) => boolean) {
+  let n = DECIMALS[unit];
+  while (n < FINEST && !agrees((v) => Number(v.toFixed(n)))) n++;
+  return n;
+}
+
+/** The smallest difference the screen usually shows in this unit. */
 export const smallestStep = (unit: Unit) => 10 ** -DECIMALS[unit];

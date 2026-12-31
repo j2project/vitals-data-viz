@@ -12,7 +12,7 @@ export default defineConfig({
     // The rules. The browser tests cover the screens.
     coverage: {
       provider: 'v8',
-      include: ['src/*.ts', 'src/chart/*'],
+      include: ['src/*.ts', 'src/words/*', 'src/chart/*'],
       reporter: ['text'],
       thresholds: { lines: 90, branches: 85 },
     },

@@ -3,8 +3,8 @@ import type { CSSProperties, PointerEvent } from 'react';
 import { clockWords, dayWords } from '../dates';
 import { readingsOf } from '../domain';
 import type { Reading, Series } from '../domain';
-import { flagWords, readingAloud, valueWords, withUnit } from '../words';
-import type { View } from '../words';
+import { flagWords, readingAloud, valueAndUnit } from '../words/parts';
+import type { View } from '../words/parts';
 import { Ground, Readings } from './Picture';
 import { layout } from './layout';
 import type { Mark } from './layout';
@@ -19,7 +19,8 @@ function useSize() {
     const el = box.current;
     if (!el) return;
     const measure = () => {
-      const width = Math.max(240, el.clientWidth),
+      // A chart that isn’t on the screen has no width. 320 px with letters twice as large leave about 190.
+      const width = Math.max(160, el.clientWidth),
         rem = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
       setSize((s) => (s.width === width && s.rem === rem ? s : { width, rem }));
     };
@@ -36,7 +37,7 @@ function Callout({
   reading: r,
   x,
   width,
-  series: { unit },
+  series,
   view,
   flagged,
 }: {
@@ -55,18 +56,17 @@ function Callout({
   const side = x < width * 0.12 ? 'left' : x > width * 0.88 ? 'right' : undefined;
   return (
     <div className="callout" data-side={side} aria-hidden="true" style={where}>
-      <p className="callout__value">{withUnit(valueWords(r, unit, view), unit, view)}</p>
+      <p className="callout__value">{valueAndUnit(r, series, view)}</p>
       <p className="callout__when">
         {dayWords(r.time, { year: true })}
-        {clock && `, ${clock}`}
-        <span className="callout__record">{r.record}</span>
+        {clock && `, ${clock}`} <span className="callout__record">{r.record}</span>
       </p>
       {flagged && <p className="callout__flags">{flagWords(r).join(', ') || '\u00a0'}</p>}
     </div>
   );
 }
 
-/** The day decides. The height only decides between two readings of one time. */
+/** The day decides. The height only decides between two readings of one time or one day. */
 function nearest(marks: readonly Mark[], x: number, y: number): number {
   const far = (m: Mark) =>
     Math.abs(m.x - x) * 1000 + Math.min(...m.ys.map((own) => Math.abs(own - y)));
@@ -129,12 +129,7 @@ export function Chart({
               ))}
             </svg>
           </div>
-          {d.unsaid && (
-            <p className="chart__key">
-              Not every mark has room for its word. A diamond is outside the range on the record. A
-              half-filled mark isn’t final. An open mark is only “under” or “over” a number.
-            </p>
-          )}
+          {d.unsaid && <p className="chart__key">{d.unsaid}</p>}
           {readings.length > 1 && (
             <div className="chart__slider">
               <label htmlFor={id}>Go through the readings</label>
@@ -147,7 +142,7 @@ export function Chart({
                 min={1}
                 max={readings.length}
                 value={selected + 1}
-                aria-valuetext={readingAloud(readings, selected, series.unit)}
+                aria-valuetext={readingAloud(series, selected)}
                 onChange={(e) => onSelect(Number(e.target.value) - 1)}
               />
             </div>

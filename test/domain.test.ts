@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { KINDS, gapsOf, outside, readingsOf, toSeries } from '../src/domain';
+import { KINDS, gapsOf, groupsIn, readingsOf, sideOf, toSeries } from '../src/domain';
 import type { Limit, Reading } from '../src/domain';
 import { PATIENT, RECORDS } from '../src/records';
 import type { Observation } from '../src/records';
-import { glucose, kindOf, quantity, range, seriesOf, values } from './make';
+import { glucose, kindOf, quantity, range, seriesOf, under, values } from './make';
 
 const kinds = (s: ReturnType<typeof seriesOf>) => s.pieces.map((p) => p.kind);
 const shown = (key: Parameters<typeof kindOf>[0]) => seriesOf(RECORDS, key);
@@ -16,13 +16,13 @@ describe('gaps', () => {
     ]);
     const s = seriesOf([glucose('2026-01-01', 90), glucose('2026-05-02', 91)]);
     expect(kinds(s)).toEqual(['point', 'gap', 'point']);
-    expect(gapsOf(s)).toEqual([{ kind: 'gap', from: '2026-01-02', to: '2026-05-01' }]);
+    expect(gapsOf(s)).toEqual([{ kind: 'gap', from: '2026-01-02', to: '2026-05-01', empty: true }]);
   });
 
   it('R1 finds the gap in the made-up blood pressures: April 1 to June 1', () => {
     expect(kinds(shown('blood-pressure'))).toEqual(['line', 'gap', 'line']);
     expect(gapsOf(shown('blood-pressure'))).toEqual([
-      { kind: 'gap', from: '2026-04-01', to: '2026-06-01' },
+      { kind: 'gap', from: '2026-04-01', to: '2026-06-01', empty: true },
     ]);
   });
 
@@ -31,10 +31,10 @@ describe('gaps', () => {
       kind.units.flatMap((unit) =>
         toSeries(RECORDS, kind, unit, PATIENT).pieces.flatMap((p) =>
           p.kind === 'line'
-            ? p.readings.slice(1).filter((r, i) => {
-                const before = p.readings[i];
+            ? p.groups.slice(1).filter((g, i) => {
+                const before = p.groups[i];
                 const days = before
-                  ? (Date.parse(r.time) - Date.parse(before.time)) / 86_400_000
+                  ? (Date.parse(g.time) - Date.parse(before.time)) / 86_400_000
                   : 0;
                 return days > kind.longestGapInDays + 1;
               })
@@ -52,9 +52,6 @@ describe('gaps', () => {
 });
 
 describe('values that aren’t exact', () => {
-  const under = (time: string, value: number, comparator = '<') =>
-    glucose(time, value, { valueQuantity: { ...quantity(value, 'mg/dL'), comparator } });
-
   it('R3 never joins “under 40” to a line, and no line passes it', () => {
     const s = seriesOf([
       glucose('2026-01-01', 90),
@@ -65,7 +62,9 @@ describe('values that aren’t exact', () => {
     ]);
     expect(kinds(s)).toEqual(['line', 'point', 'line']);
     const [, middle] = s.pieces;
-    expect(middle).toMatchObject({ reading: { limit: 'under', recorded: '<40 mg/dL' } });
+    expect(groupsIn(middle)[0]?.readings).toMatchObject([
+      { limit: 'under', recorded: '<40 mg/dL' },
+    ]);
   });
 
   it.each([
@@ -117,12 +116,14 @@ describe('what is left out', () => {
   it.each(cases)('R4 leaves out %s, and says why', (_, record, reason) => {
     const s = seriesOf([glucose('2026-01-05', 91), record]);
     expect(values(readingsOf(s))).toEqual([91]);
-    expect(s.leftOut).toEqual([{ record: record.id, reason }]);
+    expect(s.leftOut).toMatchObject([{ record: record.id, reason }]);
   });
 
   it('R4 leaves out the one heart rate that was entered in error', () => {
     const s = shown('heart-rate');
-    expect(s.leftOut).toEqual([{ record: 'hr-05', reason: 'entered in error' }]);
+    expect(s.leftOut).toEqual([
+      { record: 'hr-05', reason: 'entered in error', time: '2026-03-17T08:20:00.000Z' },
+    ]);
     expect(values(readingsOf(s))).not.toContain(188);
     expect(kinds(s)).toEqual(['line']);
   });
@@ -130,7 +131,7 @@ describe('what is left out', () => {
   it('R4 uses a record only once', () => {
     const one = glucose(day, 90);
     expect(seriesOf([one, one]).leftOut).toEqual([
-      { record: one.id, reason: 'the same record twice' },
+      { record: one.id, reason: 'the same record twice', time: day },
     ]);
   });
 
@@ -214,22 +215,33 @@ describe('ranges', () => {
     ...(limit && { limit }),
   });
   it.each([
-    [70, undefined, null],
+    [70, undefined, 'inside'],
     [69.9, undefined, 'below'],
-    [99, undefined, null],
+    [99, undefined, 'inside'],
     [99.1, undefined, 'above'],
     [70, 'under', 'below'],
-    [70, 'at most', null],
-    [80, 'under', null],
-    [120, 'under', null],
+    [69, 'at most', 'below'],
+    [70, 'at most', 'unknown'],
+    [80, 'under', 'unknown'],
+    [120, 'under', 'unknown'],
     [99, 'over', 'above'],
-    [99, 'at least', null],
-    [60, 'over', null],
+    [100, 'at least', 'above'],
+    [99, 'at least', 'unknown'],
+    [60, 'over', 'unknown'],
   ] as const)('R16 puts %d (%s) at “%s” of a range from 70 to 99', (value, limit, side) =>
-    expect(outside(at(value, limit))).toBe(side),
+    expect(sideOf(at(value, limit))).toBe(side),
+  );
+  it.each([
+    [{ high: 99 }, 99, 'at most', 'inside'],
+    [{ high: 99 }, 100, 'under', 'unknown'],
+    [{ low: 0, high: 99 }, 40, 'under', 'inside'],
+    [{ low: 70 }, 70, 'at least', 'inside'],
+    [{ low: 70 }, 60, 'over', 'unknown'],
+  ] as const)('R16 knows with a range of %j that %d (%s) is “%s”', (only, value, limit, side) =>
+    expect(sideOf({ ...at(value, limit), range: only })).toBe(side),
   );
   it('R16 says nothing about a reading without a range', () => {
-    expect(outside(at(500, undefined, false))).toBeNull();
+    expect(sideOf(at(500, undefined, false))).toBeNull();
   });
 });
 
@@ -290,7 +302,8 @@ describe('the order', () => {
     const same = ['2026-01-01T08:00:00Z', '2026-01-01T10:00:00+02:00', '2026-01-01T08:00:00Z'];
     const s = seriesOf(same.map((time, i) => glucose(time, 90 + (i % 2))));
     expect(values(readingsOf(s))).toEqual([90, 91, 90]);
-    expect(kinds(s)).toEqual(['line']);
+    // Nobody knows an order, so there is nothing to join.
+    expect(kinds(s)).toEqual(['point']);
     expect(readingsOf(shown('oxygen')).filter((r) => r.time.startsWith('2026-08-11'))).toHaveLength(
       2,
     );

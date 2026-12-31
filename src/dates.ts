@@ -58,6 +58,8 @@ export function dayWords(time: string, { year = false, short = false } = {}): st
   return year ? `${day}, ${d.getUTCFullYear()}` : day;
 }
 
+export const dayOf = (time: string) => time.slice(0, 10);
+export const onlyDate = (time: string) => time.length === 10;
 /** “08:10 UTC”, or null when the record has only the date. */
 export const clockWords = (time: string) =>
-  time.length === 10 ? null : `${new Date(time).toISOString().slice(11, 16)} UTC`;
+  onlyDate(time) ? null : `${new Date(time).toISOString().slice(11, 16)} UTC`;

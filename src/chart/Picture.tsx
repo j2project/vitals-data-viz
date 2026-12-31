@@ -90,7 +90,7 @@ export function Ground({ d, unit }: { d: Drawing; unit: string }) {
         </g>
       ))}
       {d.bands.map((b) => (
-        <g key={b.x} className="c-band">
+        <g key={`${b.x} ${b.top}`} className="c-band">
           <rect x={b.x} y={b.top} width={b.w} height={b.bottom - b.top} />
           {b.edges.map((y) => (
             <line key={y} x1={b.x} x2={b.x + b.w} y1={y} y2={y} />
@@ -136,7 +136,7 @@ export function Readings({ d }: { d: Drawing }) {
         />
       ))}
       {d.ranges.map((l) => (
-        <Word key={l.box.x} label={l} name="c-word--range" />
+        <Word key={`${l.box.x} ${l.box.y}`} label={l} name="c-word--range" />
       ))}
       {d.names.map((l) => (
         <Word key={l.text} label={l} name="c-word--name" />

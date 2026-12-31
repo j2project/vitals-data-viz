@@ -38,6 +38,8 @@
 }
 .switch {
   display: flex;
+  /* Two units side by side are wider than a phone when the letters are twice as large. */
+  flex-wrap: wrap;
   padding: 0.25rem;
   border-radius: var(--radius-control);
   background: var(--surface-muted);
