@@ -1,0 +1,110 @@
+/* Vitals and Labs Charts: only what this app needs beyond the shared system and the chart itself. */
+.about-list {
+  list-style: revert;
+  padding-inline-start: 1.25em;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.intro {
+  display: grid;
+  gap: var(--space-2);
+}
+.intro__lead {
+  max-inline-size: 60ch;
+  font-size: clamp(1.0625rem, 1rem + 0.4vw, 1.25rem);
+  font-weight: 550;
+  line-height: 1.4;
+}
+.intro__means {
+  max-inline-size: 80ch;
+  font-size: 1.0625rem;
+  color: var(--text-secondary);
+}
+[data-view='plain'] > .intro .intro__lead {
+  font-size: clamp(1.1875rem, 1.1rem + 0.5vw, 1.4375rem);
+}
+
+/* Two tabs on the left, unit and view on the right */
+.bar,
+.bar__end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.bar {
+  justify-content: space-between;
+}
+.switch {
+  display: flex;
+  padding: 0.25rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+.switch .j-btn {
+  padding-inline: 0.95em;
+  color: var(--text-secondary);
+}
+.switch .j-btn[aria-pressed='true'],
+.switch .j-btn[aria-pressed='true']:hover {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border-color: var(--border-decorative);
+}
+@media (max-width: 40em) {
+  /* The tabs and the view share the first row, and the unit gets the second. */
+  .bar__end {
+    display: contents;
+  }
+  .bar .j-tabs button,
+  .switch .j-btn {
+    padding-inline: clamp(0.5em, 2.4vw, 0.85em);
+  }
+}
+@media (forced-colors: active) {
+  .switch .j-btn[aria-pressed='true'] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+.under {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--space-5) var(--space-10);
+  padding-inline: clamp(1rem, 0.8rem + 0.8vw, 1.5rem);
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+}
+.under h2 {
+  font-size: 1.0625rem;
+  color: var(--text-primary);
+}
+.under__words {
+  display: grid;
+  gap: var(--space-1);
+}
+.under__how {
+  max-inline-size: 62ch;
+}
+[data-view='plain'] > .under {
+  font-size: 1.0625rem;
+}
+
+/* Five names don’t fit beside the title on a tablet. There they get a row of their own. */
+@media (min-width: 48em) and (max-width: 74em) {
+  .shell-head__in {
+    flex-wrap: wrap;
+    padding-block-start: var(--space-2);
+  }
+  .shell-nav {
+    order: 1;
+    flex-basis: 100%;
+    margin-inline-start: -0.8rem;
+  }
+  .shell-nav a {
+    min-block-size: 3rem;
+  }
+}

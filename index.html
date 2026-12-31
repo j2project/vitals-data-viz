@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Vitals and Labs Charts | j2pro</title>
+    <meta name="description" content="Charts of vital signs and lab results that never draw a line where nobody measured, each with a table and a text." />
+    <meta name="theme-color" content="#0b141b" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./site.webmanifest" />
+    <link rel="canonical" href="https://j2project.github.io/vitals-data-viz/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Vitals and Labs Charts" />
+    <meta property="og:description" content="Charts of vital signs and lab results that never draw a line where nobody measured, each with a table and a text." />
+    <meta property="og:url" content="https://j2project.github.io/vitals-data-viz/" />
+    <meta property="og:image" content="https://j2project.github.io/vitals-data-viz/share.png" />
+    <meta property="og:image:alt" content="Vitals and Labs Charts, a prototype by j2pro" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>try { if (localStorage.getItem('j2pro-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch { /* light is the default */ }</script>
+    <style>
+      /* First-load screen. It waits 0.4 seconds, so on a normal connection nobody sees it. */
+      body { margin: 0; background: #f3f6f5; }
+      [data-theme='dark'] body { background: #0b141b; }
+      .boot { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 1rem; opacity: 0; animation: boot-in .3s .4s forwards; font: 500 1rem Arial, sans-serif; color: #56636b; }
+      [data-theme='dark'] .boot { color: #9fb2bb; }
+      .boot svg { width: 4rem; height: 4rem; }
+      @keyframes boot-in { to { opacity: 1; } }
+      @media (prefers-reduced-motion: no-preference) { .boot svg { animation: boot-breathe 1.4s ease-in-out infinite; } @keyframes boot-breathe { 50% { transform: scale(.94); opacity: .7; } } }
+    </style>
+  </head>
+  <body>
+    <div id="root"><div class="boot" role="status"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><style>.t{fill:#0b141b}@media (prefers-color-scheme:dark){.t{stroke:#2a3a46;stroke-width:2}}</style><rect class="t" x="1" y="1" width="62" height="62" rx="14"/><rect x="10" y="13" width="44" height="38" rx="9" fill="#2fb3a3"/><path d="M18 38l7-10M39 34l7-10" fill="none" stroke="#0b141b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="41" r="0.500" fill="none" stroke="#0b141b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Opening Vitals and Labs Charts</span></div></div>
+    <noscript>This prototype needs JavaScript. Its README on GitHub has pictures and a description.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,241 @@
+/* The chart. Teal is a reading on the record, amber is “not final”, ink is what stands out. No red: a chart can’t know what is dangerous. */
+.chart {
+  --c-text: 0.8125rem;
+  --c-line: 2.25px;
+  --c-hole: var(--surface-muted);
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+.chart[data-view='plain'] {
+  --c-text: 1rem;
+  --c-line: 3px;
+}
+[data-theme='dark'] .chart {
+  --c-hole: var(--surface-base);
+}
+
+/* The callout stays over its reading, and stops at the edges. */
+.callout {
+  --w: min(100%, 17.5rem);
+  inline-size: var(--w);
+  margin-inline-start: clamp(0px, var(--x) - var(--w) / 2, 100% - var(--w));
+  padding-block-end: 0.35rem;
+  text-align: center;
+  line-height: 1.35;
+}
+.chart[data-view='plain'] .callout {
+  --w: min(100%, 21rem);
+}
+.callout[data-side='left'] {
+  text-align: start;
+}
+.callout[data-side='right'] {
+  text-align: end;
+}
+.callout__value {
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.callout__when,
+.callout__flags {
+  font-size: var(--c-text);
+  color: var(--text-secondary);
+}
+.callout__record {
+  margin-inline-start: 0.6em;
+  color: var(--text-muted);
+}
+.callout__flags {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.chart[data-view='plain'] .callout__value {
+  font-size: 1.75rem;
+}
+
+.chart__drawing {
+  touch-action: pan-y pinch-zoom;
+}
+.chart svg {
+  display: block;
+  max-inline-size: 100%;
+  overflow: visible;
+  font-family: var(--font-sans);
+}
+.chart text {
+  font-size: var(--c-text);
+  fill: var(--text-muted);
+}
+.c-step {
+  text-anchor: end;
+  font-variant-numeric: tabular-nums;
+}
+.c-month,
+.c-word,
+.c-gap text {
+  text-anchor: middle;
+}
+.c-grid {
+  stroke: var(--border-subtle);
+}
+.c-floor {
+  stroke: var(--border-structural);
+}
+
+/* The range from the record: quiet, but with edges, so it doesn’t vanish in the dark. */
+.c-band rect {
+  fill: color-mix(in srgb, var(--text-muted) 9%, transparent);
+}
+.c-band line {
+  stroke: var(--border-structural);
+}
+
+/* Not measured: a window cut into the chart. Even the lines of the axis stop. */
+.c-gap rect {
+  fill: var(--c-hole);
+}
+.chart .c-gap__title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  fill: var(--text-primary);
+}
+.chart .c-gap[data-how='wide'] .c-gap__title {
+  font-size: calc(var(--c-text) * 1.5);
+}
+.chart .c-gap__dates {
+  fill: var(--text-secondary);
+}
+
+.c-line {
+  fill: none;
+  stroke: var(--evidence-confirmed);
+  stroke-width: var(--c-line);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.c-stem {
+  stroke: var(--border-structural);
+  stroke-width: 1px;
+}
+
+.c-reading {
+  --mark: var(--evidence-confirmed);
+}
+.c-reading[data-shape='diamond'] {
+  --mark: var(--text-primary);
+}
+.c-reading[data-fill='half'],
+.c-reading[data-fill='dot'] {
+  --mark: var(--evidence-provisional);
+}
+/* A ring in the color of the card keeps a special mark apart from its line. */
+.c-ring {
+  fill: var(--surface-raised);
+  stroke: var(--surface-raised);
+  stroke-width: 5px;
+}
+.c-mark {
+  fill: var(--surface-raised);
+  stroke: var(--mark);
+  stroke-width: 2px;
+}
+.c-reading[data-fill='full'] .c-mark,
+.c-half {
+  fill: var(--mark);
+}
+
+/* A thin edge in the color of the card keeps words readable when the guide passes behind them. */
+.chart .c-word {
+  fill: var(--text-primary);
+  font-weight: 550;
+  paint-order: stroke;
+  stroke: var(--surface-raised);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.chart .c-word--name {
+  font-weight: 650;
+}
+.chart .c-word--range {
+  fill: var(--text-secondary);
+  font-weight: 400;
+}
+
+.c-guide {
+  stroke: var(--border-structural);
+}
+.c-chosen {
+  fill: none;
+  stroke: var(--text-primary);
+  stroke-width: 2px;
+}
+
+.chart__key {
+  margin-block: var(--space-2);
+  font-size: var(--step--1);
+  color: var(--text-secondary);
+}
+.chart__slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem;
+  align-items: baseline;
+  margin-block-start: var(--space-2);
+  font-size: max(var(--step--1), var(--c-text));
+}
+.chart__slider label {
+  font-weight: 600;
+}
+.chart__slider span {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.chart__slider input {
+  grid-column: 1 / -1;
+  inline-size: 100%;
+  block-size: var(--target);
+  margin: 0;
+  accent-color: var(--text-primary);
+  cursor: pointer;
+}
+
+/* High contrast mode replaces colors on a page, but not inside a drawing. */
+@media (forced-colors: active) {
+  .chart text,
+  .chart .c-word,
+  .chart .c-gap text {
+    fill: CanvasText;
+    stroke: none;
+  }
+  .c-line,
+  .c-stem,
+  .c-guide,
+  .c-floor,
+  .c-band line {
+    stroke: CanvasText;
+  }
+  .c-grid,
+  .c-band rect {
+    stroke: none;
+    fill: none;
+  }
+  .c-gap rect {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .c-ring {
+    fill: Canvas;
+    stroke: Canvas;
+  }
+  .c-mark {
+    fill: Canvas;
+  }
+  .c-reading {
+    --mark: CanvasText !important;
+  }
+  .c-chosen {
+    stroke: Highlight;
+    stroke-width: 3px;
+  }
+}

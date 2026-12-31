@@ -1,0 +1,15 @@
+# Made by scripts
+index.html
+public
+package-lock.json
+
+# Copied from healthcare-ai-components and formatted there
+src/system
+.prettierrc.json
+e2e/quality.spec.ts
+eslint.config.js
+tsconfig.json
+.github
+
+# Written by hand, with their own line breaks
+*.md

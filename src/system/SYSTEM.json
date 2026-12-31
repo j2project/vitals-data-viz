@@ -1,0 +1,31 @@
+{
+  "from": "https://github.com/j2project/healthcare-ai-components",
+  "version": "1.2.0",
+  "files": {
+    "src/system/clipboard.ts": "b25f61363b938c59",
+    "src/system/components.tsx": "8e67620ef2535ab4",
+    "src/system/crash.tsx": "fef945d04d8da8a2",
+    "src/system/icons.tsx": "79f4e5d3cf573bf3",
+    "src/system/index.ts": "6b8447ae5e3a0a23",
+    "src/system/marks.ts": "6c80d253b9801134",
+    "src/system/motion.tsx": "035c2f9ef61567eb",
+    "src/system/shell.tsx": "747ef3dd7fcf8b31",
+    "src/system/system.css": "af5bdb1b346c3e26",
+    "src/system/tokens.css": "89b588ac0f86384f",
+    "src/system/useUndoable.ts": "a77d6225d3814ad4",
+    "src/system/fonts/inter-latin.woff2": "3100e775e8616cd2",
+    "src/system/fonts/space-grotesk-latin.woff2": "0640890476fc1198",
+    "tsconfig.json": "e933228d25b663df",
+    ".prettierrc.json": "5cb93861337baf94",
+    ".editorconfig": "6d6796f174b736bc",
+    ".nvmrc": "68ca3fba3b7e8647",
+    ".github/pull_request_template.md": "d68fd973079d91ab",
+    "SECURITY.md": "075b7f4db6f9da6c",
+    "eslint.config.js": "8c720ed2f39e266a",
+    "e2e/quality.spec.ts": "b103580078238fae",
+    ".github/workflows/check.yml": "37c6ce3bf5fd2839",
+    ".gitignore": "0b6dcdac36a110ec",
+    ".gitattributes": "bd70ad94263b5529",
+    "LICENSE": "c1d01a5058a2c910"
+  }
+}

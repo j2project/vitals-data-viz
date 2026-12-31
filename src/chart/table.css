@@ -1,0 +1,67 @@
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  text-align: start;
+}
+.table[data-view='plain'] {
+  font-size: 1.0625rem;
+}
+.table th,
+.table td {
+  padding: 0.6rem 0.75rem 0.6rem 0;
+  border-block-end: 1px solid var(--border-subtle);
+  text-align: start;
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+.table th {
+  font-weight: 500;
+}
+.table thead th {
+  padding-block-start: 0;
+  border-color: var(--border-structural);
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.table small {
+  margin-inline-start: 0.75em;
+  font-size: var(--step--1);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.table .table__flag {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+/* The same window as in the chart: here is nothing. */
+.table__gap td {
+  padding: 1.1rem 0.75rem;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  text-align: center;
+}
+.table__gap strong {
+  color: var(--text-primary);
+}
+[data-theme='dark'] .table__gap td {
+  background: var(--surface-base);
+}
+@media (max-width: 60em) {
+  .table small {
+    display: block;
+    margin: 0;
+  }
+}
+@media (max-width: 40em) {
+  .table,
+  .table[data-view='plain'] {
+    font-size: 0.875rem;
+  }
+  .table th,
+  .table td {
+    padding-inline-end: 0.5rem;
+  }
+}
