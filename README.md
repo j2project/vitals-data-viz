@@ -2,6 +2,8 @@
 
 # Vitals and Labs Charts
 
+[![Check and publish](https://github.com/j2project/vitals-data-viz/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/j2project/vitals-data-viz/actions/workflows/check.yml)
+
 Five charts of vital signs and lab results that show what was measured, and also what wasn’t. Where nobody measured, the line stops and the chart says so, with the dates.
 
 **[Try it](https://j2project.github.io/vitals-data-viz/)** · [Technical specification](docs/technical-specification.md) · [Design decisions](docs/design-decisions.md) · [Release notes](docs/releases/0.1.0.md)
@@ -57,7 +59,7 @@ How the parts fit together is in the [architecture](docs/architecture.md), and w
 You need Node 22 or newer. There’s no account to create and no key to add.
 
 ```console
-npm install
+npm ci
 npm run dev
 ```
 

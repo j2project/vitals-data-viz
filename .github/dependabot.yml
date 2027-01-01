@@ -1,0 +1,13 @@
+# Security fixes only. Other package updates are made by hand,
+# and the workflow comes from Healthcare AI Components, where it is updated in one place.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ['*']
