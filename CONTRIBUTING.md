@@ -5,7 +5,7 @@
 You need Node 22 or newer. `.nvmrc` names the version the checks use.
 
 ```console
-npm install
+npm ci
 npm run dev
 npm run check
 ```
